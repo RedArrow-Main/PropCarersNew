@@ -44,7 +44,11 @@ export async function POST(req: Request) {
     data: { email, username, passwordHash, firstName, lastName },
   });
 
-  const token = await signSession({ userId: user.id, email: user.email });
+  const token = await signSession({
+    userId: user.id,
+    email: user.email,
+    role: user.role ?? undefined,
+  });
   const res = NextResponse.json(
     {
       user: {

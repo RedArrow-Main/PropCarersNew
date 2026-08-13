@@ -236,6 +236,7 @@ export default function ProfilePage() {
           padding: 22px;
           box-shadow: 0 2px 16px rgba(0,0,0,0.06);
           align-self: start;
+          margin-top: 48px;
         }
         .mp-avatar {
           width: 72px; height: 72px; border-radius: 50%;

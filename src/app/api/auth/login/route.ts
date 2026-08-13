@@ -30,7 +30,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
 
-    const token = await signSession({ userId: user.id, email: user.email });
+    const token = await signSession({
+      userId: user.id,
+      email: user.email,
+      role: user.role ?? undefined,
+    });
     const res = NextResponse.json({
       user: {
         id: user.id,
@@ -38,6 +42,7 @@ export async function POST(req: Request) {
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,
+        role: user.role ?? undefined,
       },
     });
     res.cookies.set(AUTH_COOKIE, token, {

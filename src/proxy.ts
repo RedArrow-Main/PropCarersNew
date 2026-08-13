@@ -13,6 +13,20 @@ const PUBLIC_PATHS = [
   '/submit-issue',
 ];
 
+const secret = new TextEncoder().encode(
+  process.env.JWT_SECRET || 'propcarers-dev-secret-change-me-in-production-0123456789abcdef'
+);
+
+async function verify(token?: string): Promise<{ valid: boolean; role?: string }> {
+  if (!token) return { valid: false };
+  try {
+    const { payload } = await jwtVerify(token, secret);
+    return { valid: true, role: (payload.role as string) ?? undefined };
+  } catch {
+    return { valid: false };
+  }
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -22,19 +36,27 @@ export async function proxy(req: NextRequest) {
   }
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));
-
   const token = req.cookies.get(AUTH_COOKIE)?.value;
-  let valid = false;
-  if (token) {
-    try {
-      const secret = new TextEncoder().encode(
-        process.env.JWT_SECRET || 'propcarers-dev-secret-change-me-in-production-0123456789abcdef'
-      );
-      await jwtVerify(token, secret);
-      valid = true;
-    } catch {
-      valid = false;
+  const { valid, role } = await verify(token);
+
+  // ── Admin area ─────────────────────────────────────────────
+  if (pathname.startsWith('/admin')) {
+    // The admin login page must always be reachable
+    if (pathname === '/admin/login') return NextResponse.next();
+
+    if (!valid) {
+      const url = req.nextUrl.clone();
+      url.pathname = '/admin/login';
+      url.search = '';
+      return NextResponse.redirect(url);
     }
+    if (role !== 'ADMIN') {
+      const url = req.nextUrl.clone();
+      url.pathname = '/dashboard';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
   }
 
   if (!valid && !isPublic) {
@@ -45,7 +67,7 @@ export async function proxy(req: NextRequest) {
 
   if (valid && (pathname === '/' || pathname === '/register')) {
     const url = req.nextUrl.clone();
-    url.pathname = '/dashboard';
+    url.pathname = role === 'ADMIN' ? '/admin' : '/dashboard';
     return NextResponse.redirect(url);
   }
 
@@ -55,3 +77,4 @@ export async function proxy(req: NextRequest) {
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 };
+

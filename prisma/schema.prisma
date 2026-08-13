@@ -82,6 +82,7 @@ model Property {
   address     String
   monthlyRent Int                @default(0)
   image       String?
+  images      String[]  @default([])
   category    String
   status      RentalStatus      @default(VACANT)
   ownerId     String?

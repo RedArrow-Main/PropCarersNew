@@ -272,20 +272,6 @@ export default function MaintenancePage() {
           cursor: pointer;
           font-family: var(--font-josefin-sans), sans-serif;
         }
-        .maint-footer-illustration {
-          position: absolute;
-          bottom: 0;
-          right: 0;
-          left: 25%;
-          height: 36%;
-          background-image: url(/cityscape.png);
-          background-repeat: repeat-x;
-          background-position: bottom;
-          background-size: auto 100%;
-          opacity: 0.15;
-          pointer-events: none;
-          z-index: 0;
-        }
 
         @media (max-width: 639px) {
           .maint-root      { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 64px; }
@@ -503,9 +489,6 @@ export default function MaintenancePage() {
             )}
 
           </div>
-
-          {/* Cityscape Footer Illustration */}
-          <div className="maint-footer-illustration" />
         </div>
       </div>
     </>

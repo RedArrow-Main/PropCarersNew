@@ -9,7 +9,8 @@ import { TbBuildingEstate } from "react-icons/tb";
 import { BiLogOut } from "react-icons/bi";
 import Image from "next/image";
 import Link from "next/link";
-import { usePropertiesData } from '@/lib/useProperties';
+import { usePropertiesData, invalidateProperties } from '@/lib/useProperties';
+import { useAuth } from '@/components/AuthProvider';
 import type { PropertyCategory } from "@/lib/properties";
 
 const ITEMS_PER_PAGE = 4;
@@ -36,7 +37,93 @@ const inputStyle: React.CSSProperties = {
   backgroundColor: "#FAFAFA",
 };
 
-function AddPropertyModal({ onClose }: { onClose: () => void }) {
+function AddPropertyModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (category: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<PropertyCategory>("Residential");
+  const [address, setAddress] = useState("");
+  const [monthlyRent, setMonthlyRent] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [urlInput, setUrlInput] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (res.ok && data.urls?.length) {
+          setImages((prev) => [...prev, ...data.urls]);
+        } else {
+          setErr(data.error || "Upload failed");
+        }
+      }
+    } catch {
+      setErr("Upload failed — network error");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const addUrl = () => {
+    const u = urlInput.trim();
+    if (u) {
+      setImages((prev) => [...prev, u]);
+      setUrlInput("");
+    }
+  };
+
+  const removeImage = (idx: number) =>
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr("");
+    if (!title.trim() || !address.trim()) {
+      setErr("Title and address are required");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/properties", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          address: address.trim(),
+          monthlyRent: Number(monthlyRent) || 0,
+          category,
+          status: "VACANT",
+          images,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErr(data.error || "Failed to add property");
+        return;
+      }
+      onCreated(category);
+      onClose();
+    } catch {
+      setErr("Network error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div style={{
       position: "fixed", inset: 0, zIndex: 1000,
@@ -47,6 +134,7 @@ function AddPropertyModal({ onClose }: { onClose: () => void }) {
       <div style={{
         backgroundColor: "#FFFFFF", borderRadius: "16px",
         padding: "32px", width: "100%", maxWidth: "500px",
+        maxHeight: "90vh", overflowY: "auto",
         boxShadow: "0 20px 60px rgba(0,0,0,0.2)",
         position: "relative",
         fontFamily: "var(--font-josefin-sans), sans-serif",
@@ -60,38 +148,86 @@ function AddPropertyModal({ onClose }: { onClose: () => void }) {
         <h2 style={{ margin: "0 0 20px", fontSize: "20px", fontWeight: 700, color: "#1B4587" }}>
           Add New Property
         </h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+
+        {err && <p style={{ color: "#DC2626", fontSize: "13px", marginBottom: "12px" }}>{err}</p>}
+
+        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div>
-            <label style={labelStyle}>Property Title</label>
-            <input placeholder="e.g. 10 Marla Double Story" style={inputStyle} />
+            <label style={labelStyle}>Property Title *</label>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. 10 Marla Double Story" style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Category</label>
-            <select style={inputStyle}>
+            <label style={labelStyle}>Category *</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value as PropertyCategory)} style={inputStyle}>
               {categories.filter(c => c.label !== "All Properties").map(c => (
-                <option key={c.label}>{c.label}</option>
+                <option key={c.label} value={c.label}>{c.label}</option>
               ))}
             </select>
           </div>
           <div>
-            <label style={labelStyle}>Address</label>
-            <input placeholder="Full property address" style={inputStyle} />
+            <label style={labelStyle}>Address *</label>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full property address" style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>Monthly Rent (PKR)</label>
-            <input type="number" placeholder="e.g. 85000" style={inputStyle} />
+            <input type="number" min={0} value={monthlyRent} onChange={(e) => setMonthlyRent(e.target.value)} placeholder="e.g. 85000" style={inputStyle} />
           </div>
-          <button style={{
+          <div>
+            <label style={labelStyle}>Images (optional)</label>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFiles}
+              style={{ fontSize: "13px" }}
+            />
+            <p style={{ fontSize: "11px", color: "#999", marginTop: "4px" }}>
+              Upload from your phone (camera/photos) or computer. JPG, PNG, WEBP or GIF, max 5MB each.
+            </p>
+            <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+              <input
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addUrl())}
+                placeholder="…or paste an image URL and press Enter"
+                style={inputStyle}
+              />
+              <button type="button" onClick={addUrl} style={{
+                flexShrink: 0, fontSize: "13px", fontWeight: 600, padding: "0 12px",
+                borderRadius: "8px", border: "1px solid #E0E0E0", color: "#555", cursor: "pointer",
+                fontFamily: "var(--font-josefin-sans), sans-serif",
+              }}>
+                Add
+              </button>
+            </div>
+            {images.length > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", marginTop: "10px" }}>
+                {images.map((src, i) => (
+                  <div key={i} style={{ position: "relative" }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt="" style={{ width: "100%", height: "64px", objectFit: "cover", borderRadius: "8px", border: "1px solid #eee" }} />
+                    <button type="button" onClick={() => removeImage(i)} style={{
+                      position: "absolute", top: "-6px", right: "-6px", width: "20px", height: "20px",
+                      borderRadius: "50%", background: "#DC2626", color: "#fff", border: "none",
+                      fontSize: "12px", lineHeight: "1", cursor: "pointer",
+                    }}>×</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {uploading && <p style={{ fontSize: "12px", color: "#FE7A42", marginTop: "6px" }}>Uploading…</p>}
+          </div>
+          <button type="submit" disabled={busy} style={{
             marginTop: "6px", padding: "12px",
             backgroundColor: "#FE7A42", color: "#FFFFFF",
             border: "none", borderRadius: "10px",
             fontSize: "15px", fontWeight: 600,
-            cursor: "pointer",
+            cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1,
             fontFamily: "var(--font-josefin-sans), sans-serif",
           }}>
-            Add Property
+            {busy ? "Saving…" : "Add Property"}
           </button>
-        </div>
+        </form>
       </div>
     </div>
   );
@@ -99,9 +235,18 @@ function AddPropertyModal({ onClose }: { onClose: () => void }) {
 
 export default function Dashboard() {
   const { allProperties } = usePropertiesData();
+  const { logout } = useAuth();
   const [activeCategory, setActiveCategory] = useState<PropertyCategory>("Residential");
   const [currentPage, setCurrentPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
+
+  const handleCreated = (category: string) => {
+    // Refresh the shared properties cache and jump to the property's tab
+    // so the newly added property is immediately visible.
+    invalidateProperties();
+    setActiveCategory(category as PropertyCategory);
+    setCurrentPage(1);
+  };
 
   const filtered = activeCategory === "All Properties"
     ? allProperties
@@ -200,7 +345,7 @@ export default function Dashboard() {
                 <MdNotifications size={18} color="#FE7A42" />
                 <div className="dash-badge" />
               </div>
-              <div className="dash-icon-btn">
+              <div className="dash-icon-btn" onClick={() => logout()} style={{ cursor: 'pointer' }}>
                 <BiLogOut size={18} color="#FE7A42" />
               </div>
             </div>
@@ -233,7 +378,7 @@ export default function Dashboard() {
               ) : paginated.map((property) => (
                 <div key={property.id} className="prop-card">
                   <div className="prop-img">
-                    <img src={property.image} alt={property.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    <img src={property.images?.[0] || property.image} alt={property.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   </div>
                   <div className="prop-info">
                     <div className="prop-title-row">
@@ -276,7 +421,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {showModal && <AddPropertyModal onClose={() => setShowModal(false)} />}
+        {showModal && <AddPropertyModal onClose={() => setShowModal(false)} onCreated={handleCreated} />}
       </div>
     </>
   );

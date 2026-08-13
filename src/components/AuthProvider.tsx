@@ -9,12 +9,13 @@ export interface AuthUser {
   username: string;
   firstName?: string | null;
   lastName?: string | null;
+  role?: string | null;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser }>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         setUser(data.user);
-        return { ok: true };
+        return { ok: true, user: data.user };
       }
       const data = await res.json().catch(() => ({}));
       return { ok: false, error: data.error || 'Login failed' };

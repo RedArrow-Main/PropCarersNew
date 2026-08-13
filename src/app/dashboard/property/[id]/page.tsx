@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import { allProperties } from "@/lib/properties";
@@ -36,7 +35,9 @@ export default function PropertyDetailPage() {
   }
 
   const { detail } = property;
-  const images = detail.images;
+  const images = property.images?.length
+    ? property.images
+    : detail?.images ?? [];
   const maxVal = Math.max(...detail.monthlyData, 1);
   const highlightIdx = detail.monthlyData.indexOf(Math.max(...detail.monthlyData));
 
@@ -157,12 +158,10 @@ export default function PropertyDetailPage() {
                   backgroundColor: "#eee",
                   boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
                 }}>
-                  <Image
+                  <img
                     src={images[imgIdx]}
                     alt={`Property image ${imgIdx + 1}`}
-                    fill
-                    style={{ objectFit: "cover" }}
-                    unoptimized
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
                   />
                   {/* Left Arrow */}
                   {images.length > 1 && (

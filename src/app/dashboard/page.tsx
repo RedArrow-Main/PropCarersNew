@@ -7,6 +7,7 @@ import { BiLogOut } from "react-icons/bi";
 import Image from "next/image";
 import Link from "next/link";
 import { usePropertiesData } from '@/lib/useProperties';
+import { useAuth } from '@/components/AuthProvider';
 
 // ── Types ────────────────────────────────────────────────────
 type PropertyCategory =
@@ -22,7 +23,8 @@ interface Property {
   title: string;
   address: string;
   monthlyRent: number;
-  image: string;
+  image?: string;
+  images?: string[];
   category: PropertyCategory;
 }
 
@@ -53,6 +55,7 @@ export default function DashboardPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const { allProperties: apiProps } = usePropertiesData();
   const allProperties = apiProps.length ? apiProps : dashboardFallback;
+  const { logout } = useAuth();
 
   const totalPages = Math.ceil(allProperties.length / ITEMS_PER_PAGE);
   const paginated  = allProperties.slice(
@@ -650,7 +653,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Log Out */}
-              <div className="dash-icon-btn">
+              <div className="dash-icon-btn" onClick={() => logout()} style={{ cursor: 'pointer' }}>
                 <BiLogOut size={18} color="#FE7A42" />
               </div>
             </div>
@@ -761,7 +764,7 @@ export default function DashboardPage() {
                   <div className="prop-card" key={property.id}>
                     {/* Image + Price Badge */}
                     <div className="prop-img-wrap">
-                      <img src={property.image} alt={property.title} />
+                      <img src={property.images?.[0] || property.image} alt={property.title} />
                       <div className="prop-price-badge">
                         {(property.monthlyRent * 10).toLocaleString()} Pkr
                       </div>

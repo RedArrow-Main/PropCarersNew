@@ -44,9 +44,11 @@ export interface Property {
   title: string;
   address: string;
   monthlyRent: number;
-  image: string;
+  image?: string;
+  images?: string[];
   category: PropertyCategory;
   detail: PropertyDetail;
+  ownerId?: string;
 }
 
 // ── Rental Transactions ────────────────────────────────────────────────────────

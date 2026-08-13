@@ -24,7 +24,11 @@ export default function Home() {
     const res = await login(identifier, password);
     setBusy(false);
     if (res.ok) {
-      router.push("/dashboard");
+      if (res.user?.role === "ADMIN") {
+        router.push("/admin");
+      } else {
+        router.push("/dashboard");
+      }
     } else {
       setError(res.error || "Invalid credentials");
     }

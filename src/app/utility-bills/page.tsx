@@ -272,20 +272,6 @@ export default function UtilityBillsPage() {
           cursor: pointer;
           font-family: var(--font-josefin-sans), sans-serif;
         }
-        .util-footer-illustration {
-          position: absolute;
-          bottom: 0;
-          right: 0;
-          left: 25%;
-          height: 36%;
-          background-image: url(/cityscape.png);
-          background-repeat: repeat-x;
-          background-position: bottom;
-          background-size: auto 100%;
-          opacity: 0.15;
-          pointer-events: none;
-          z-index: 0;
-        }
 
         @media (max-width: 639px) {
           .util-root      { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 64px; }
@@ -501,9 +487,6 @@ export default function UtilityBillsPage() {
             )}
 
           </div>
-
-          {/* Cityscape Footer Illustration */}
-          <div className="util-footer-illustration" />
         </div>
       </div>
     </>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
+import { useAuth } from '@/components/AuthProvider';
 import {
   allProperties as staticAll,
   rentalTransactions as staticRent,
@@ -16,9 +17,6 @@ type Bundle = {
   loading: boolean;
 };
 
-let cache: Bundle | null = null;
-let inflight: Promise<Bundle | null> | null = null;
-
 const fallback: Bundle = {
   allProperties: staticAll,
   rentalTransactions: staticRent,
@@ -27,35 +25,65 @@ const fallback: Bundle = {
   loading: true,
 };
 
+// Live subscribers so invalidateProperties() can trigger a refetch on any
+// already-mounted page that uses this hook.
+let listeners = new Set<() => void>();
+
+export function invalidateProperties() {
+  listeners.forEach((fn) => fn());
+}
+
 export function usePropertiesData(): Bundle {
-  const [state, setState] = useState<Bundle>(cache ?? fallback);
+  const { user } = useAuth();
+  const [state, setState] = useState<Bundle>(fallback);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (cache) {
-      setState(cache);
-      return;
-    }
-    if (!inflight) {
-      inflight = fetch('/api/properties', { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d && Array.isArray(d.allProperties)) {
-            cache = { ...d, loading: false };
-          } else {
-            cache = null;
-          }
-          return cache;
-        })
-        .catch(() => {
-          cache = null;
-          inflight = null;
-          return null;
-        });
-    }
-    inflight.then((d) => {
-      if (d) setState(d);
-    });
+    let cancelled = false;
+    // Refetch on every mount (and whenever invalidateProperties bumps the
+    // revision) so newly added/edited/deleted properties are always visible
+    // without requiring a hard refresh.
+    fetch('/api/properties', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return;
+        if (d && Array.isArray(d.allProperties)) {
+          setState({ ...d, loading: false });
+        } else {
+          setState({ ...fallback, loading: false });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setState({ ...fallback, loading: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [revision]);
+
+  useEffect(() => {
+    const listener = () => setRevision((v) => v + 1);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   }, []);
 
-  return state;
+  // Scope properties to the logged-in user (multi-tenant).
+  // Admins see all properties. The static fallback has no ownerId,
+  // so we only filter real API data for non-admin users.
+  return useMemo(() => {
+    if (!user?.id) return state;
+    if (user.role === 'ADMIN') return state;
+    const hasOwnerInfo = state.allProperties.some(
+      (p: any) => 'ownerId' in p
+    );
+    if (!hasOwnerInfo) return state;
+    return {
+      ...state,
+      allProperties: state.allProperties.filter(
+        (p: any) => p.ownerId === user.id
+      ),
+    };
+  }, [state, user?.id, user?.role]);
 }
