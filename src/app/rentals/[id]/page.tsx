@@ -8,20 +8,48 @@ import { BiLogOut } from "react-icons/bi";
 import Image from "next/image";
 import Link from "next/link";
 import { usePropertiesData } from '@/lib/useProperties';
+import { downloadRentalsPdf } from '@/lib/rentalPdf';
 
 const ITEMS_PER_PAGE = 5;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const YEARS = [2023, 2024, 2025, 2026];
+
+// Normalize any transaction month string ("May-2023" or "2026-08") to "YYYY-MM" for comparison.
+function normMonth(value?: string): string {
+  if (!value) return "";
+  const parts = value.trim().split("-");
+  if (parts.length === 2) {
+    if (/^\d{4}$/.test(parts[0])) return `${parts[0]}-${parts[1]}`;
+    const mi = MONTHS.indexOf(parts[0]);
+    if (mi >= 0 && /^\d{4}$/.test(parts[1])) {
+      return `${parts[1]}-${String(mi + 1).padStart(2, "0")}`;
+    }
+  }
+  const d = new Date(value);
+  if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return "";
+}
 
 export default function RentIncomeReportPage() {
   const params = useParams();
   const { allProperties, rentalTransactions } = usePropertiesData();
   const propertyId = parseInt(params.id as string, 10);
   const property = allProperties.find(p => p.id === propertyId);
-  const transactions = rentalTransactions[propertyId] || [];
-
   const [currentPage, setCurrentPage] = useState(1);
   const [fromMonth, setFromMonth] = useState("Jan-2023");
-  const [toMonth, setToMonth] = useState("May-2023");
+  const [toMonth, setToMonth] = useState("Dec-2026");
+
+  const fromKey = normMonth(fromMonth);
+  const toKey = normMonth(toMonth);
+  const transactions = [...(rentalTransactions[propertyId] || [])]
+    .sort((a, b) => (b.id || 0) - (a.id || 0))
+    .filter((t) => {
+      const k = normMonth(t.month);
+      if (!k) return true;
+      if (fromKey && k < fromKey) return false;
+      if (toKey && k > toKey) return false;
+      return true;
+    });
 
   if (!property) {
     return (
@@ -416,11 +444,13 @@ export default function RentIncomeReportPage() {
                     value={fromMonth}
                     onChange={(e) => setFromMonth(e.target.value)}
                   >
-                    {MONTHS.map((month, idx) => (
-                      <option key={`from-${idx}`} value={`${month}-2023`}>
-                        {month}-2023
-                      </option>
-                    ))}
+                    {YEARS.flatMap((year) =>
+                      MONTHS.map((month) => (
+                        <option key={`from-${year}-${month}`} value={`${month}-${year}`}>
+                          {month}-{year}
+                        </option>
+                      ))
+                    )}
                   </select>
                   <span style={{ fontSize: "12px", color: "#999999" }}>to</span>
                   <select
@@ -428,11 +458,13 @@ export default function RentIncomeReportPage() {
                     value={toMonth}
                     onChange={(e) => setToMonth(e.target.value)}
                   >
-                    {MONTHS.map((month, idx) => (
-                      <option key={`to-${idx}`} value={`${month}-2023`}>
-                        {month}-2023
-                      </option>
-                    ))}
+                    {YEARS.flatMap((year) =>
+                      MONTHS.map((month) => (
+                        <option key={`to-${year}-${month}`} value={`${month}-${year}`}>
+                          {month}-{year}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
               </div>
@@ -443,7 +475,16 @@ export default function RentIncomeReportPage() {
                   <div className="report-heading-title">Rent Income Report:</div>
                   <div className="report-heading-address">{property.address}</div>
                 </div>
-                <button className="report-download-btn">
+                <button
+                  className="report-download-btn"
+                  onClick={() =>
+                    downloadRentalsPdf(transactions, {
+                      title: `Rent Income Report — ${property.title}`,
+                      subtitle: property.address,
+                      filename: `rent-statement-${propertyId}`,
+                    })
+                  }
+                >
                   <MdDownload size={14} />
                   Download Statement
                 </button>
@@ -472,17 +513,24 @@ export default function RentIncomeReportPage() {
                     <tr>
                       <th>Invoice #</th>
                       <th>Month</th>
+                      <th>Tenant</th>
+                      <th>Status</th>
                       <th>Bank Account</th>
                       <th>Total Rent</th>
+                      <th>Maintenance</th>
+                      <th>Utility Bills</th>
+                      <th>Misc</th>
                       <th>Service Charges</th>
                       <th>Deposited</th>
+                      <th>Notes</th>
+                      <th>Receipt</th>
                       <th style={{ width: "40px", textAlign: "center" }}>PDF</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedTransactions.length === 0 ? (
                       <tr>
-                        <td colSpan={7} style={{ textAlign: "center", padding: "40px 12px", color: "#AAAAAA" }}>
+                        <td colSpan={14} style={{ textAlign: "center", padding: "40px 12px", color: "#AAAAAA" }}>
                           No transactions found
                         </td>
                       </tr>
@@ -491,10 +539,48 @@ export default function RentIncomeReportPage() {
                         <tr key={trans.invoice}>
                           <td>{trans.invoice}</td>
                           <td>{trans.month}</td>
+                          <td>{trans.tenantName || "—"}</td>
+                          <td>
+                            <span
+                              style={{
+                                fontSize: "10px",
+                                fontWeight: 700,
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                backgroundColor:
+                                  trans.paymentStatus === "PAID"
+                                    ? "#E6F4EA"
+                                    : trans.paymentStatus === "PARTIAL"
+                                    ? "#FEF3E0"
+                                    : "#FDECEA",
+                                color:
+                                  trans.paymentStatus === "PAID"
+                                    ? "#1E7A34"
+                                    : trans.paymentStatus === "PARTIAL"
+                                    ? "#B26A00"
+                                    : "#C0392B",
+                              }}
+                            >
+                              {trans.paymentStatus || "UNPAID"}
+                            </span>
+                          </td>
                           <td>{trans.bankAccount}</td>
                           <td>{trans.totalRent.toLocaleString()}</td>
+                          <td>{trans.maintenance?.toLocaleString() ?? "0"}</td>
+                          <td>{trans.utilityBills?.toLocaleString() ?? "0"}</td>
+                          <td>{trans.misc?.toLocaleString() ?? "0"}</td>
                           <td>{trans.serviceCharges.toLocaleString()}</td>
                           <td>{trans.deposited.toLocaleString()}</td>
+                          <td style={{ maxWidth: "160px" }}>{trans.notes || "—"}</td>
+                          <td>
+                            {trans.receiptUrl ? (
+                              <a href={trans.receiptUrl} target="_blank" rel="noreferrer" style={{ color: "#2356A6", fontSize: "12px", fontWeight: 600 }}>
+                                View
+                              </a>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
                           <td style={{ textAlign: "center" }}>
                             <div className="report-pdf-icon">
                               <Image src="/PdfRen.png" alt="PDF" width={14} height={14} style={{ objectFit: "contain" }} />
@@ -543,6 +629,46 @@ export default function RentIncomeReportPage() {
                         </span>
                       </div>
 
+                      {/* Tenant + Status */}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ fontSize: "11px", color: "#666" }}>
+                          <span style={{ fontWeight: 600, color: "#333" }}>Tenant: </span>{trans.tenantName || "—"}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            fontWeight: 700,
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            backgroundColor:
+                              trans.paymentStatus === "PAID"
+                                ? "#E6F4EA"
+                                : trans.paymentStatus === "PARTIAL"
+                                ? "#FEF3E0"
+                                : "#FDECEA",
+                            color:
+                              trans.paymentStatus === "PAID"
+                                ? "#1E7A34"
+                                : trans.paymentStatus === "PARTIAL"
+                                ? "#B26A00"
+                                : "#C0392B",
+                          }}
+                        >
+                          {trans.paymentStatus || "UNPAID"}
+                        </span>
+                      </div>
+
+                      {trans.notes ? (
+                        <div style={{ fontSize: "10px", color: "#666" }}>
+                          <span style={{ fontWeight: 600, color: "#333" }}>Notes: </span>{trans.notes}
+                        </div>
+                      ) : null}
+                      {trans.receiptUrl ? (
+                        <a href={trans.receiptUrl} target="_blank" rel="noreferrer" style={{ fontSize: "11px", color: "#2356A6", fontWeight: 600 }}>
+                          View Receipt
+                        </a>
+                      ) : null}
+
                       {/* Divider */}
                       <div style={{ height: "1px", backgroundColor: "#E0E0E0" }} />
 
@@ -553,6 +679,22 @@ export default function RentIncomeReportPage() {
                           <span style={{ fontSize: "13px", fontWeight: 700, color: "#222" }}>
                             PKR {trans.totalRent.toLocaleString()}
                           </span>
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }}>
+                          <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Maintenance</span>
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: "#222" }}>PKR {trans.maintenance?.toLocaleString() ?? 0}</span>
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "flex-end" }}>
+                          <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Utility Bills</span>
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: "#222" }}>PKR {trans.utilityBills?.toLocaleString() ?? 0}</span>
+                        </div>
+                      </div>
+
+                      {/* Secondary cost row */}
+                      <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "6px" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                          <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Misc</span>
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: "#B26A00" }}>PKR {trans.misc?.toLocaleString() ?? 0}</span>
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }}>
                           <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Charges</span>

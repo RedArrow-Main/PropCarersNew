@@ -1,821 +1,551 @@
-﻿"use client";
+'use client';
 
-import { useState } from "react";
-import Sidebar from "@/components/Sidebar";
-import { MdNotifications, MdLocationOn, MdChevronLeft, MdChevronRight } from "react-icons/md";
-import { BiLogOut } from "react-icons/bi";
-import Image from "next/image";
-import Link from "next/link";
-import { usePropertiesData } from '@/lib/useProperties';
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import Sidebar from '@/components/Sidebar';
 import { useAuth } from '@/components/AuthProvider';
+import { usePropertiesData } from '@/lib/useProperties';
+import ValuationRequestModal from '@/components/ValuationRequestModal';
 
-// ── Types ────────────────────────────────────────────────────
-type PropertyCategory =
-  | "Residential"
-  | "Commercial"
-  | "Apartment"
-  | "Co-Space"
-  | "Land"
-  | "All Properties";
+type NotificationRow = {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  time: string;
+  read: boolean;
+};
 
-interface Property {
+type RecommendedProperty = {
   id: number;
   title: string;
-  address: string;
-  monthlyRent: number;
-  image?: string;
-  images?: string[];
-  category: PropertyCategory;
-}
+  price: string;
+  location: string;
+  rent: string;
+  image: string;
+  liked?: boolean;
+  beds?: number;
+  baths?: number;
+  floors?: number;
+};
 
-// ── Dummy Properties ─────────────────────────────────────────
-const dashboardFallback: Property[] = [
-  { id: 1,  title: "Single Family House", address: "House No D-12, Street # 3, Gulberg, Islamabad", monthlyRent: 45000, image: "https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=300&q=80", category: "Residential" },
-  { id: 2,  title: "Single Family House", address: "House No D-12, Street # 3, Gulberg, Islamabad", monthlyRent: 45000, image: "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=300&q=80", category: "Residential" },
-  { id: 3,  title: "Single Family House", address: "House No D-12, Street # 3, Gulberg, Islamabad", monthlyRent: 45000, image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=300&q=80", category: "Residential" },
-  { id: 4,  title: "Single Family House", address: "House No D-12, Street # 3, Gulberg, Islamabad", monthlyRent: 45000, image: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=300&q=80", category: "Residential" },
-  { id: 5,  title: "Commercial Plaza",    address: "Plot # 5, Blue Area, Jinnah Avenue, Islamabad",  monthlyRent: 150000, image: "https://images.unsplash.com/photo-1486325212027-8081e485255e?w=300&q=80", category: "Commercial" },
-  { id: 6,  title: "Office Space",        address: "F-7 Markaz, Islamabad",                          monthlyRent: 120000, image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=300&q=80", category: "Commercial" },
-  { id: 7,  title: "2 Bedroom Apartment", address: "Bahria Town, Phase 4, Rawalpindi",               monthlyRent: 45000,  image: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=300&q=80", category: "Apartment" },
-  { id: 8,  title: "Studio Apartment",    address: "G-11 Markaz, Islamabad",                         monthlyRent: 35000,  image: "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=300&q=80", category: "Apartment" },
+const RECOMMENDED_PROPERTIES: RecommendedProperty[] = [
+  { id: 101, title: 'Modern Family House', price: 'Pkr 11,900,000', location: 'Beverly Hills, New York', rent: 'Rental Monthly 45,000 Pkr', image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80', liked: false, beds: 5, baths: 4, floors: 2 },
+  { id: 102, title: 'Luxury Cottage', price: 'Pkr 18,500,000', location: 'Beverly Hills, New York', rent: 'Rental Monthly 60,000 Pkr', image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80', liked: true, beds: 4, baths: 3, floors: 2 },
+  { id: 103, title: 'Elegant Villa', price: 'Pkr 24,000,000', location: 'Beverly Hills, New York', rent: 'Rental Monthly 85,000 Pkr', image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80', liked: false, beds: 6, baths: 5, floors: 2 },
+  { id: 104, title: 'Corner House', price: 'Pkr 20,000,000', location: 'Beverly Hills, New York', rent: 'Rental Monthly 72,000 Pkr', image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80', liked: false, beds: 5, baths: 4, floors: 2 },
 ];
 
-// ── Chart Data ───────────────────────────────────────────────
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "June"];
-const chartValues = [20000, 35000, 28000, 42000, 60000, 38000]; // in PKR
-const chartMax = Math.max(...chartValues);
+const NOTIFICATIONS_FALLBACK: NotificationRow[] = [
+  { id: 1, type: 'rent', title: 'Rent received from John Doe', message: 'Pkr 45,000', time: '2h ago', read: false },
+  { id: 2, type: 'maint', title: 'Maintenance request #1258 has been updated', message: '', time: '3h ago', read: false },
+];
 
-const totalIncome   = 390000;
-const totalExpenses =  66000;
+const PAYMENTS = [
+  { id: 1, label: 'Electricity Bill', due: 'Due on 25 May, 2024', amount: 'Pkr 12,500', status: 'Due Soon', statusColor: '#EF4444', statusBg: '#FEE2E2', type: 'electric' },
+  { id: 2, label: 'Water Bill', due: 'Due on 30 May, 2024', amount: 'Pkr 4,800', status: 'Due Soon', statusColor: '#EF4444', statusBg: '#FEE2E2', type: 'water' },
+];
 
-const ITEMS_PER_PAGE = 4;
+const WATCHLIST = [
+  { id: 1, title: 'Modern Family House', location: 'Beverly Hills, New York', price: 'Pkr 11,900,000', image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=300&q=80', liked: true },
+  { id: 2, title: 'Luxury Villa', location: 'Beverly Hills, New York', price: 'Pkr 13,500,000', image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=300&q=80', liked: true },
+  { id: 3, title: 'Urban Apartment', location: 'Beverly Hills, New York', price: 'Pkr 8,750,000', image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=300&q=80', liked: false },
+];
 
-// ── Main Dashboard Page ──────────────────────────────────────
 export default function DashboardPage() {
-  const [currentPage, setCurrentPage] = useState(1);
-  const { allProperties: apiProps } = usePropertiesData();
-  const allProperties = apiProps.length ? apiProps : dashboardFallback;
-  const { logout } = useAuth();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+  const { allProperties } = usePropertiesData();
 
-  const totalPages = Math.ceil(allProperties.length / ITEMS_PER_PAGE);
-  const paginated  = allProperties.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+  const [timeFilter, setTimeFilter] = useState<'last6m' | 'thisYear' | 'all'>('last6m');
+  const [activeBar, setActiveBar] = useState(5);
+  const [recommended, setRecommended] = useState(RECOMMENDED_PROPERTIES);
+  const [watchlist, setWatchlist] = useState(WATCHLIST);
+  const [notifications, setNotifications] = useState<NotificationRow[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [showValModal, setShowValModal] = useState(false);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const res = await fetch('/api/notifications', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const rows: NotificationRow[] = (data.notifications ?? []).map((n: any) => ({
+          id: n.id,
+          type: n.type || 'generic',
+          title: n.title,
+          message: n.message || '',
+          read: !!n.read,
+          time: n.createdAt ? new Date(n.createdAt).toLocaleDateString() : 'recent',
+        }));
+        setNotifications(rows);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const markRead = useCallback(async (id?: number) => {
+    try {
+      await fetch('/api/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(id ? { id } : {}),
+      });
+      setNotifications((prev) =>
+        prev.map((n) => (id ? (n.id === id ? { ...n, read: true } : n) : { ...n, read: true }))
+      );
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => { loadNotifications(); }, [loadNotifications]);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const toggleLike = (id: number) => {
+    setRecommended((prev) => prev.map((p) => (p.id === id ? { ...p, liked: !p.liked } : p)));
+  };
+
+  const toggleWatchlist = (id: number) => {
+    setWatchlist((prev) => prev.map((w) => (w.id === id ? { ...w, liked: !w.liked } : w)));
+  };
+
+  const barData = [
+    { m: 'Jan', v: 46 }, { m: 'Feb', v: 64 }, { m: 'Mar', v: 55 },
+    { m: 'Apr', v: 72 }, { m: 'May', v: 62 }, { m: 'Jun', v: 88 },
+  ];
+
+  const marketRows = [
+    { label: 'Properties Listed', value: '1,240', change: '\u2191 8.6%', sub: 'vs last month', bg: '#EEF4FF', color: '#2563EB', iconType: 'house' },
+    { label: 'Properties Sold', value: '860', change: '\u2191 5.3%', sub: 'vs last month', bg: '#FFF1EB', color: '#FF6B35', iconType: 'tag' },
+    { label: 'Avg. Rent (Monthly)', value: 'Pkr 45,000', change: '\u2191 6.1%', sub: 'vs last month', bg: '#ECFDF3', color: '#16A34A', iconType: 'chart' },
+  ];
+
+  const renderMarketIcon = (type: string) => {
+    if (type === 'house') return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>;
+    if (type === 'tag') return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>;
+    return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>;
+  };
 
   return (
-    <>
+    <div className="app-shell">
       <style>{`
-        /* ── Root Layout ── */
-        .dash-root {
-          display: flex;
-          height: 100vh;
-          overflow: hidden;
-          background-color: #F0F0F0;
-          font-family: var(--font-josefin-sans), 'Josefin Sans', sans-serif;
+        :root {
+          --primary: #2563EB;
+          --primary-dark: #172033;
+          --orange: #FF6B35;
+          --success: #16A34A;
+          --danger: #EF4444;
+          --background: #F4F6FA;
+          --surface: #FFFFFF;
+          --border: #E5E7EB;
+          --border-soft: #F1F5F9;
+          --text-primary: #172033;
+          --text-secondary: #64748B;
+          --text-muted: #94A3B8;
+          --radius-sm: 8px;
+          --radius-md: 12px;
+          --radius-lg: 16px;
+          --shadow-card: 0 1px 2px rgba(23,32,51,0.04), 0 2px 8px rgba(23,32,51,0.06);
+          --shadow-md: 0 2px 4px rgba(23,32,51,0.05), 0 8px 24px rgba(23,32,51,0.08);
+          --shadow-lg: 0 4px 8px rgba(23,32,51,0.06), 0 16px 40px rgba(23,32,51,0.12);
+          --content-max-width: 1600px;
+          --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
         }
-
-        @media (max-width: 639px) {
-          .dash-root {
-            height: auto;
-            min-height: 100vh;
-            overflow: visible;
-          }
-          .dash-right {
-            height: auto;
-            overflow: visible;
-          }
-        }
-
-        /* ── Right Panel ── */
-        .dash-right {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          overflow-y: auto;
-          min-width: 0;
-        }
-
-        /* ── Header ── */
-        .dash-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 16px 32px 5px;
-          flex-shrink: 0;
-          flex-wrap: wrap;
-          gap: 10px;
-        }
-
-        /* "Thank You For Choosing Us" */
-        .dash-breadcrumb {
-          font-family: 'Josefin Sans', var(--font-josefin-sans), sans-serif;
-          font-weight: 400;
-          font-size: 24px;
-          line-height: 100%;
-          letter-spacing: 0%;
-          color: #222;
-          white-space: nowrap;
-          width: 309px;
-          height: 36px;
-          display: flex;
-          align-items: center;
-        }
-
-        .dash-breadcrumb span {
-          font-family: 'Josefin Sans', var(--font-josefin-sans), sans-serif;
-          font-weight: 700;
-          font-size: 24px;
-          line-height: 100%;
-          letter-spacing: 0%;
-          color: #FE7A42;
-          margin-left: 6px;
-        }
-
-        /* Icon buttons row */
-        .dash-actions {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .dash-icon-btn {
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          background-color: #FFFFFF;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-          cursor: pointer;
-          position: relative;
-          flex-shrink: 0;
-        }
-
-        .dash-badge {
-          position: absolute;
-          top: -2px;
-          right: -2px;
-          width: 11px;
-          height: 11px;
-          border-radius: 50%;
-          background-color: #FE7A42;
-          border: 2px solid #F0F0F0;
-        }
-
-        /* ── Divider ── */
-        .dash-divider {
-          height: 2px;
-          background-color: #B8B4B4;
-          flex-shrink: 0;
-          margin: 10px 28px;
-        }
-
-        /* ── Main Content Area ── */
-        .dash-content {
-          flex: 1;
-          padding: 0 32px 32px;
-          display: flex;
-          flex-direction: column;
-          gap: 24px;
-          min-height: 0;
-        }
-
-        /* ── Overview Card ── */
-        .overview-card {
-          background-color: #FFFFFF;
-          border-radius: 16px;
-          padding: 24px 28px;
-          box-shadow: 0 2px 16px rgba(0,0,0,0.06);
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          width: 100%;
-          height: 350px;
-          box-sizing: border-box;
-        }
-
-        /* "Overview" title: width:98, height:30, Poppins Bold 20px, #1A1A1A */
-        .overview-title {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 700;
-          font-size: 20px;
-          line-height: 100%;
-          letter-spacing: 0%;
-          color: #1A1A1A;
-          width: 98px;
-          height: 30px;
-          display: flex;
-          align-items: center;
-        }
-
-        .overview-body {
-          display: flex;
-          gap: 24px;
-          align-items: stretch;
-          flex: 1;
-        }
-
-        /* Left: chart area */
-        .chart-area {
-          flex: 1;
-          min-width: 0;
-          display: flex;
-          flex-direction: column;
-        }
-
-        /* "Pkr 324,000.00" — Poppins SemiBold 24px */
-        .chart-total {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 600;
-          font-size: 24px;
-          color: #1A1A1A;
-          margin-bottom: 2px;
-        }
-
-        /* "Last 6 months" — Poppins Medium 12px, #939393 */
-        .chart-subtitle {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 500;
-          font-size: 12px;
-          color: #939393;
-          margin-bottom: 20px;
-        }
-
-        /* Y-axis + bar chart wrapper */
-        .chart-with-axis {
-          display: flex;
-          gap: 10px;
-          height: 200px;
-          flex-shrink: 0;
-        }
-
-        /* Y-axis labels */
-        .chart-y-axis {
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          color: #939393;
-          font-family: 'Poppins', sans-serif;
-          font-weight: 400;
-          font-size: 10px;
-          flex-shrink: 0;
-          width: 36px;
-          text-align: right;
-          padding-bottom: 22px;
-          box-sizing: border-box;
-        }
-
-        /* Bar chart */
-        .bar-chart {
-          display: flex;
-          align-items: flex-end;
-          gap: 10px;
-          flex: 1;
-        }
-
-        .bar-col {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 6px;
-          flex: 1;
-          height: 160px;
-          justify-content: flex-end;
-        }
-
-        .bar-fill {
-          width: 100%;
-          max-width: 32px;
-          border-radius: 6px 6px 0 0;
-          flex-shrink: 0;
-        }
-
-        .bar-label {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 400;
-          font-size: 10px;
-          color: #939393;
-          white-space: nowrap;
-          flex-shrink: 0;
-        }
-
-        /* Right: stats container */
-        .stats-area {
-          display: flex;
-          flex-direction: column;
-          border: 1px solid #E2E2E2;
-          border-radius: 12px;
-          overflow: hidden;
-          width: 245px;
-          height: 270px;
-          flex-shrink: 0;
-          align-self: center;
-        }
-
-        /* Each stat row */
-        .stat-card {
-          display: flex;
-          align-items: flex-start;
-          gap: 14px;
-          background-color: #FFFFFF;
-          padding: 20px;
-          flex: 1;
-        }
-
-        /* Divider between income and expenses */
-        .stat-divider {
-          height: 1px;
-          background-color: #E2E2E2;
-          margin: 0 20px;
-          flex-shrink: 0;
-        }
-
-        /* Eclipse icon — 44x44 */
-        .stat-icon {
-          width: 44px;
-          height: 44px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          background-color: #F8F8F8;
-          margin-top: 2px;
-        }
-
-        .stat-icon img {
-          width: 26px;
-          height: 26px;
-        }
-
-        .stat-info {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-          flex: 1;
-        }
-
-        /* "Income" / "Expenses" — Montserrat Bold 12px #1A1A1A */
-        .stat-label {
-          font-family: 'Montserrat', sans-serif;
-          font-weight: 700;
-          font-size: 12px;
-          color: #1A1A1A;
-          line-height: 100%;
-        }
-
-        /* "Pkr 390,000.00" — Poppins SemiBold 20px #1A1A1A */
-        .stat-value {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 600;
-          font-size: 20px;
-          color: #1A1A1A;
-          line-height: 1.2;
-        }
-
-        /* "Last 6 months" — Poppins Medium 11px #939393, right-aligned */
-        .stat-sub {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 500;
-          font-size: 11px;
-          color: #939393;
-          text-align: right;
-          align-self: flex-end;
-        }
-
-        /* ── Recommended Section ── */
-        .recommended-title {
-          font-size: 16px;
-          font-weight: 700;
-          color: #222;
-          text-align: center;
-          margin-bottom: 4px;
-        }
-
-        /* Property cards grid */
-        .prop-carousel {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 16px;
-        }
-
-        /* Card */
-        .prop-card {
-          background-color: #FFFFFF;
-          border-radius: 20px;
-          overflow: hidden;
-          box-shadow: 0 4px 20px rgba(0,0,0,0.12);
-          display: flex;
-          flex-direction: column;
-          width: 100%;
-          position: relative;
-        }
-
-        /* Image frame — tall, takes ~65% of card */
-        .prop-img-wrap {
-          position: relative;
-          width: 100%;
-          aspect-ratio: 16 / 9;
-          height: auto;
-          overflow: visible;
-          background: #EEE;
-          border-radius: 18px 18px 0 0;
-          flex-shrink: 0;
-        }
-
-        .prop-img-wrap img {
-          position: absolute;
-          top: 0; left: 0;
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          display: block;
-          border-radius: 18px 18px 0 0;
-        }
-
-        /* Price badge — sits at bottom of image, overlapping into card body */
-        .prop-price-badge {
-          position: absolute;
-          bottom: -16px;
-          left: 50%;
-          transform: translateX(-50%);
-          background-color: #FE7A42;
-          color: #FFFFFF;
-          font-family: 'Poppins', sans-serif;
-          font-weight: 700;
-          font-size: 13px;
-          padding: 8px 22px;
-          border-radius: 20px;
-          white-space: nowrap;
-          box-shadow: 0 6px 18px rgba(254,122,66,0.5);
-          z-index: 3;
-        }
-
-        /* Card body */
-        .prop-body {
-          padding: 22px 14px 1px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-          flex: 1;
-          position: relative;
-          z-index: 1;
-        }
-
-        /* Title: "Single Family House" — Poppins SemiBold 12px #000, center */
-        .prop-name {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 600;
-          font-size: 12px;
-          color: #000000;
-          text-align: center;
-          line-height: 1.5;
-          width: 100%;
-        }
-
-        /* Rent: "Rented Monthly 45,000 Pkr" — Poppins Bold 14px #000 */
-        .prop-rent {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 700;
-          font-size: 14px;
-          color: #000000;
-          text-align: center;
-          width: 100%;
-        }
-
-        /* Address: Poppins Medium 10px, #939393, center */
-        .prop-address {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 500;
-          font-size: 10px;
-          color: #939393;
-          text-align: center;
-          width: 100%;
-          margin-top: 2px;
-        }
-
-        /* Feature tags row */
-        .prop-features {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          margin-top: 6px;
-          flex-wrap: wrap;
-        }
-
-        /* Each feature tag */
-        .prop-feature {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          font-family: 'Poppins', sans-serif;
-          font-weight: 500;
-          font-size: 9px;
-          color: #000000;
-          white-space: nowrap;
-        }
-
-        /* Eclipse dot: #BFBFBF */
-        .prop-feature-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background-color: #BFBFBF;
-          flex-shrink: 0;
-        }
-
-        /* "Click For More" button — scaled up, top corners radius only */
-        .prop-view-btn {
-          margin-top: 18px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 140px;
-          height: 36px;
-          background-color: #1F4D95;
-          color: #FFFFFF;
-          border-top-left-radius: 10px;
-          border-top-right-radius: 10px;
-          border-bottom-left-radius: 0;
-          border-bottom-right-radius: 0;
-          font-family: 'Poppins', sans-serif;
-          font-weight: 700;
-          font-size: 13px;
-          text-decoration: none;
-          cursor: pointer;
-          text-align: center;
-          white-space: nowrap;
-          letter-spacing: 0.2px;
-        }
-
-        .prop-view-btn:hover {
-          background-color: #2356A6;
-        }
-
-        /* Load More button */
-        .load-more-wrap {
-          display: flex;
-          justify-content: center;
-          margin-top: 4px;
-        }
-
-        .load-more-btn {
-          padding: 12px 40px;
-          background-color: #FE7A42;
-          color: #FFFFFF;
-          border: none;
-          border-radius: 30px;
-          font-size: 14px;
-          font-weight: 700;
-          cursor: pointer;
-          font-family: 'Josefin Sans', var(--font-josefin-sans), sans-serif;
-          letter-spacing: 0.3px;
-        }
-
-        .load-more-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        /* ── Responsive ── */
-        @media (max-width: 1399px) {
-          .prop-carousel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        }
-
-        @media (max-width: 1023px) {
-          .prop-carousel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .stats-area    { width: 220px; }
-        }
-
-        @media (max-width: 640px) {
-          /* On mobile, sidebar is gone (bottom nav), so no left offset needed */
-          .dash-root     { padding-bottom: 64px; } /* space for bottom nav */
-          .dash-header   { padding: 14px 16px 5px; }
-          .dash-content  { padding: 0 14px 24px; }
-          .dash-divider  { margin: 8px 14px; }
-
-          /* Overview card */
-          .overview-card  { padding: 16px; height: auto; }
-          .overview-body  { flex-direction: column; }
-          .chart-total    { font-size: 18px; }
-          .chart-subtitle { margin-bottom: 12px; }
-          .chart-with-axis { height: 150px; min-height: 0; }
-          .bar-col        { height: 120px; }
-
-          /* Stats row — side by side on mobile */
-          .stats-area     { flex-direction: row; width: 100%; height: auto; align-self: stretch; border-radius: 10px; }
-          .stat-card      { padding: 12px; gap: 8px; flex-direction: column; align-items: flex-start; }
-          .stat-value     { font-size: 15px; }
-          .stat-sub       { font-size: 9px; }
-
-          /* Property cards */
-          .prop-carousel  { grid-template-columns: 1fr; gap: 12px; }
-          .prop-img-wrap  { height: 180px; aspect-ratio: auto; }
-          .prop-price-badge { font-size: 12px; padding: 7px 14px; }
-          .prop-name      { font-size: 11px; }
-          .prop-rent      { font-size: 12px; }
-          .prop-view-btn  { width: 110px; height: 30px; font-size: 11px; margin-top: 12px; }
-
-          /* Header */
-          .dash-breadcrumb { font-size: 16px; width: auto; height: auto; }
-          .dash-breadcrumb span { font-size: 16px; }
-        }
-
-        @media (max-width: 400px) {
-          .prop-carousel { grid-template-columns: 1fr; }
-          .stats-area    { flex-direction: column; }
-        }
+        *{box-sizing:border-box}
+        h1,h2,h3,h4,h5,h6,p,ul,li,button{margin:0;font-family:inherit}
+        body{font-family:var(--font-sans);background:var(--background);color:var(--text-primary);-webkit-font-smoothing:antialiased}
+        button,input,select{font:inherit}
+        button{cursor:pointer}
+        .app-shell{display:flex;min-height:100vh;background:var(--background)}
+        .main-area{flex:1 1 auto;min-width:0;min-height:100vh;display:flex;flex-direction:column}
+        .top-header{height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;background:#FFF;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;padding:0 24px}
+        .dashboard-title{font-size:20px;font-weight:600;line-height:28px;color:var(--primary-dark);letter-spacing:-0.01em;flex:1;min-width:0}
+        .dashboard-title span{color:var(--primary)}
+        .header-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}
+        .header-bell-wrap{position:relative}
+        .header-icon-btn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:#FFF;color:var(--text-secondary);border-radius:var(--radius-sm);cursor:pointer;position:relative;transition:all .15s ease;padding:0}
+        .header-icon-btn:hover{background:#EEF4FF;color:var(--primary);border-color:#C7D7FB}
+        .header-bell-badge{position:absolute;top:-5px;right:-5px;width:17px;height:17px;border-radius:999px;background:var(--orange);color:#FFF;font-size:10px;font-weight:700;line-height:17px;text-align:center;border:2px solid #FFF;box-sizing:content-box}
+        .notif-popup{position:absolute;top:44px;right:0;width:316px;background:#FFF;border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);z-index:100;overflow:hidden;border:1px solid var(--border)}
+        .notif-popup-head{padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border-soft);font-size:13px;font-weight:600;color:var(--text-primary)}
+        .notif-popup-head button{background:none;border:none;color:var(--primary);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+        .notif-popup-list{max-height:260px;overflow-y:auto}
+        .notif-popup-item{padding:12px 16px;border-bottom:1px solid var(--border-soft);font-size:13px;cursor:pointer}
+        .notif-popup-item:last-child{border-bottom:0}
+        .notif-popup-item-title{font-weight:600;color:var(--text-primary)}
+        .notif-popup-item-msg{color:var(--text-secondary);margin-top:2px;font-size:12px}
+        .header-logout-btn{height:34px;padding:0 12px;display:inline-flex;align-items:center;gap:8px;background:#FFF;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-secondary);font-family:var(--font-sans);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s ease}
+        .header-logout-btn:hover{color:var(--danger);border-color:#FECACA;background:#FEF2F2}
+        .page-content{width:100%;max-width:var(--content-max-width);box-sizing:border-box;margin-inline:auto;padding:16px 20px 48px}
+        .dashboard-top{display:grid;grid-template-columns:minmax(0,1fr) 284px;gap:16px;align-items:start}
+        .dashboard-main{min-width:0}
+        .dashboard-right{width:284px;display:flex;flex-direction:column;gap:16px}
+        .dashboard-bottom{display:grid;grid-template-columns:minmax(0,1fr) 284px;gap:16px;align-items:start;margin-top:24px}
+        .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-card)}
+        .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+        .card-title{font-size:16px;font-weight:600;line-height:24px;color:var(--text-primary);letter-spacing:-0.01em}
+        .overview-card{padding:24px;display:flex;flex-direction:column}
+        .date-select{height:32px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:#FFF;color:var(--text-secondary);font-family:var(--font-sans);font-size:13px;font-weight:500;cursor:pointer;outline:none}
+        .date-select:focus{border-color:var(--primary)}
+        .ov-balance-label{font-size:13px;font-weight:500;color:var(--text-secondary);margin-bottom:4px}
+        .ov-balance-num{font-size:28px;font-weight:700;line-height:36px;color:var(--primary-dark);font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
+        .ov-balance-sub{font-size:12px;color:var(--text-muted);margin-bottom:4px}
+        .ov-chart{display:flex;gap:10px;min-height:200px;padding-top:12px}
+        .ov-chart-yaxis{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--text-muted);flex-shrink:0;width:36px;text-align:right;padding-bottom:24px;font-variant-numeric:tabular-nums}
+        .ov-chart-bars{display:flex;align-items:flex-end;gap:12px;flex:1;padding-bottom:24px}
+        .ov-chart-col{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;max-width:40px}
+        .ov-chart-bar{width:14px;min-height:8px;border-radius:4px;background:#C7D4F7;cursor:pointer;transition:background .15s ease}
+        .ov-chart-bar:hover,.ov-chart-bar.active{background:var(--primary)}
+        .ov-chart-label{font-size:12px;color:var(--text-secondary)}
+        .stat-card{padding:16px;border-radius:var(--radius-lg);box-shadow:var(--shadow-card);display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:140px;border:none}
+        .stat-card.income{background:#EDF3FF}
+        .stat-card.expenses{background:#FFF3ED}
+        .stat-headrow{display:flex;align-items:center;justify-content:space-between}
+        .stat-icon-circle{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .stat-icon-circle.income{background:var(--primary);color:#FFF}
+        .stat-icon-circle.expenses{background:var(--orange);color:#FFF}
+        .stat-pill{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+        .stat-pill.up{background:#ECFDF3;color:var(--success)}
+        .stat-pill.down{background:#FEE2E2;color:var(--danger)}
+        .stat-body{display:flex;flex-direction:column;gap:4px}
+        .stat-label{font-size:13px;font-weight:500;color:#334155}
+        .stat-amount{font-size:24px;font-weight:700;line-height:32px;color:var(--primary-dark);font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
+        .stat-sub{font-size:12px;color:var(--text-muted)}
+        .widget-card{padding:16px}
+        .widget-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+        .widget-link{font-size:13px;font-weight:500;color:var(--primary);text-decoration:none;white-space:nowrap}
+        .widget-link:hover{text-decoration:underline}
+        .quick-actions-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px}
+        .qa-action{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;cursor:pointer;text-decoration:none;min-width:0}
+        .qa-action-icon{width:42px;height:42px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .15s ease}
+        .qa-action:hover .qa-action-icon{transform:translateY(-2px)}
+        .qa-action-label{font-size:11px;font-weight:500;color:#334155;line-height:14px}
+        .activity-row{display:flex;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid var(--border-soft)}
+        .activity-row:last-child{border-bottom:0;padding-bottom:0}
+        .activity-row:first-child{padding-top:0}
+        .market-icon-tile{width:40px;height:40px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .market-txt{flex:1;min-width:0}
+        .market-label{font-size:12px;color:var(--text-secondary)}
+        .market-value{font-size:16px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums}
+        .market-stat{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+        .market-change{font-size:12px;font-weight:600;color:var(--success);white-space:nowrap}
+        .market-sub{font-size:11px;color:var(--text-muted);white-space:nowrap}
+        .watchlist-item{display:grid;grid-template-columns:56px 1fr 24px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border-soft)}
+        .watchlist-item:last-child{border-bottom:0;padding-bottom:0}
+        .watchlist-item:first-child{padding-top:0}
+        .watchlist-image{width:56px;height:48px;object-fit:cover;border-radius:var(--radius-sm);flex-shrink:0}
+        .watch-txt{min-width:0}
+        .watch-name{font-size:13px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .watch-loc{font-size:11px;color:var(--text-secondary);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .watch-price{font-size:12px;font-weight:700;color:var(--text-primary);margin-top:2px;font-variant-numeric:tabular-nums}
+        .watch-fav-btn{width:24px;height:24px;border:none;background:transparent;color:#94A3B8;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:color .15s ease;padding:0}
+        .watch-fav-btn:hover{color:var(--danger)}
+        .watch-fav-btn.active{color:var(--danger)}
+        .rec-section{margin-top:0}
+        .rec-header-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+        .rec-h2{font-size:20px;font-weight:600;line-height:28px;color:var(--text-primary);letter-spacing:-0.01em}
+        .rec-view-all{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--primary);text-decoration:none;white-space:nowrap}
+        .rec-view-all:hover{text-decoration:underline}
+        .property-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+        .property-card{background:#FFF;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,0.05);transition:transform .2s ease,box-shadow .2s ease;min-width:0;display:flex;flex-direction:column}
+        .property-card:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(15,23,42,0.08)}
+        .property-media{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;flex-shrink:0}
+        .property-img{width:100%;height:100%;object-fit:cover;display:block}
+        .price-badge{position:absolute;left:14px;bottom:14px;display:inline-flex;padding:6px 12px;background:#FFF;color:var(--primary);border-radius:999px;font-weight:600;font-size:12px;box-shadow:0 2px 8px rgba(15,23,42,0.10);white-space:nowrap;font-variant-numeric:tabular-nums}
+        .property-fav-btn{position:absolute;top:14px;right:14px;width:34px;height:34px;background:#FFF;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);cursor:pointer;box-shadow:0 2px 8px rgba(15,23,42,0.12);transition:all .15s ease;padding:0}
+        .property-fav-btn:hover{color:var(--danger)}
+        .property-fav-btn.active{color:var(--danger)}
+        .property-body{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
+        .property-title{font-size:15px;font-weight:600;line-height:20px;color:var(--text-primary)}
+        .property-loc{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-secondary)}
+        .property-loc svg{color:var(--orange);flex-shrink:0}
+        .property-rent{font-size:13px;font-weight:500;color:var(--text-primary)}
+        .property-features{display:flex;align-items:center;gap:12px;margin-top:2px;padding-top:10px;border-top:1px solid var(--border-soft)}
+        .property-feature{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted);font-weight:500}
+        .property-feature svg{color:var(--text-muted);flex-shrink:0}
+        .property-actions{display:flex;align-items:center;gap:8px;margin-top:10px}
+        .property-button{height:34px;padding:0 16px;border:0;border-radius:7px;background:var(--primary);color:#FFF;font-family:var(--font-sans);font-size:13px;font-weight:500;cursor:pointer;transition:background .15s ease;flex-shrink:0}
+        .property-button:hover{background:#1D4ED8}
+        .icon-button{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--border);border-radius:7px;background:#FFF;color:var(--text-secondary);cursor:pointer;transition:all .15s ease;flex-shrink:0}
+        .icon-button:hover{color:var(--primary);border-color:var(--primary)}
+        @media(max-width:1200px){.dashboard-top,.dashboard-bottom{grid-template-columns:1fr 1fr}.dashboard-right{width:auto}.property-grid{grid-template-columns:repeat(2,1fr)}}
+        @media(max-width:900px){.page-content{padding:16px 16px 40px}.dashboard-top,.dashboard-bottom{grid-template-columns:1fr}.dashboard-right{width:auto}.property-grid{grid-template-columns:repeat(2,1fr)}}
+        @media(max-width:640px){.top-header{padding:0 16px;height:52px}.dashboard-title{font-size:16px}.header-logout-btn{padding:0 10px}.header-logout-btn span{display:none}.page-content{padding:12px 12px 96px}.property-grid{grid-template-columns:1fr}.quick-actions-grid{grid-template-columns:repeat(2,1fr)}.overview-card,.stat-card,.widget-card{padding:16px}.ov-balance-num{font-size:24px}.property-media{height:160px}.notif-popup{width:auto;max-width:calc(100vw - 24px)}}
       `}</style>
-
-      <div className="dash-root">
-
-        {/* SIDEBAR */}
-        <Sidebar firstName="Ali" lastName="Ahmed Khan" />
-
-        {/* RIGHT PANEL */}
-        <div className="dash-right">
-
-          {/* ── Header ── */}
-          <div className="dash-header">
-            <div className="dash-breadcrumb">
-              Thank You For<span>Choosing Us</span>
-            </div>
-
-            <div className="dash-actions">
-              {/* Notification Bell */}
-              <div className="dash-icon-btn">
-                <MdNotifications size={18} color="#FE7A42" />
-                <div className="dash-badge" />
-              </div>
-
-              {/* Log Out */}
-              <div className="dash-icon-btn" onClick={() => logout()} style={{ cursor: 'pointer' }}>
-                <BiLogOut size={18} color="#FE7A42" />
-              </div>
-            </div>
+      <Sidebar
+        firstName={user?.firstName || 'Ali'}
+        lastName={user?.lastName || 'Ahmed Khan'}
+        userAvatar={user?.avatarUrl || undefined}
+      />
+      <div className="main-area">
+        <header className="top-header">
+          <div className="dashboard-title">
+            Thank You For <span>Choosing Us</span>
           </div>
-
-          {/* ── Divider ── */}
-          <div className="dash-divider" />
-
-          {/* ── Main Content ── */}
-          <div className="dash-content">
-
-            {/* ── Overview Card ── */}
-            <div className="overview-card">
-              <div className="overview-title">Overview</div>
-
-              <div className="overview-body">
-
-                {/* Bar Chart */}
-                <div className="chart-area">
-                  <div className="chart-total">
-                    Pkr {(totalIncome - totalExpenses).toLocaleString()}.00
+          <div className="header-actions">
+            <div className="header-bell-wrap">
+              <button type="button" className="header-icon-btn" title="Notifications" onClick={() => setNotifOpen(!notifOpen)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="header-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="notif-popup">
+                  <div className="notif-popup-head">
+                    <span>Notifications ({unreadCount})</span>
+                    {unreadCount > 0 && (
+                      <button type="button" onClick={() => markRead()}>Mark all read</button>
+                    )}
                   </div>
-                  <div className="chart-subtitle">Last 6 months</div>
-
-                  <div className="chart-with-axis">
-                    {/* Y-axis labels: width:51, height:167, color:#939393 */}
-                    <div className="chart-y-axis">
-                      <span>$60k</span>
-                      <span>$40k</span>
-                      <span>$30k</span>
-                      <span>$10k</span>
-                      <span>0</span>
-                    </div>
-
-                    <div className="bar-chart">
-                      {months.map((month, i) => {
-                        const heightPct = chartMax > 0 ? (chartValues[i] / chartMax) * 100 : 0;
-                        const isHighest = chartValues[i] === chartMax;
-                        return (
-                          <div className="bar-col" key={month}>
-                            <div
-                              className="bar-fill"
-                              style={{
-                                height: `${heightPct}%`,
-                                backgroundColor: isHighest ? "#2356A6" : "#C5D3EC",
-                              }}
-                            />
-                            <span className="bar-label">{month}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
+                  <div className="notif-popup-list">
+                    {notifications.length === 0 ? (
+                      <div style={{ padding: '16px', textAlign: 'center', color: '#94A3B8', fontSize: '13px' }}>
+                        No new notifications.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div key={n.id} className="notif-popup-item" style={{ background: n.read ? '#FFFFFF' : '#F8FBFF' }} onClick={() => markRead(n.id)}>
+                          <div className="notif-popup-item-title">{n.title}</div>
+                          {n.message && <div className="notif-popup-item-msg">{n.message}</div>}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
-
-                {/* Stats */}
-                <div className="stats-area">
-
-                  {/* Income */}
-                  <div className="stat-card">
-                    {/* Eclipse: #F8F8F8 bg, income icon */}
-                    <div className="stat-icon" style={{ backgroundColor: "#F8F8F8" }}>
-                      <img src="/money-recive.svg" alt="Income" style={{ width: 32, height: 32 }} />
-                    </div>
-                    <div className="stat-info">
-                      <span className="stat-label">Income</span>
-                      <span className="stat-value">Pkr {totalIncome.toLocaleString()}.00</span>
-                      <span className="stat-sub">Last 6 months</span>
-                    </div>
-                  </div>
-
-                  {/* Divider */}
-                  <div className="stat-divider" />
-
-                  {/* Expenses */}
-                  <div className="stat-card">
-                    {/* Eclipse: #F8F8F8 bg, expenses icon */}
-                    <div className="stat-icon" style={{ backgroundColor: "#F8F8F8" }}>
-                      <img src="/money-send.svg" alt="Expenses" style={{ width: 32, height: 32 }} />
-                    </div>
-                    <div className="stat-info">
-                      <span className="stat-label">Expenses</span>
-                      <span className="stat-value">Pkr {totalExpenses.toLocaleString()}.00</span>
-                      <span className="stat-sub">Last 6 months</span>
-                    </div>
-                  </div>
-
-                </div>
-
-              </div>
+              )}
             </div>
-
-            {/* ── Recommended Properties ── */}
-            <div>
-              {/* Divider: width:974, border:1px solid #B8B4B4, center aligned */}
-              <div style={{
-                width: "100%",
-                maxWidth: "974px",
-                height: "0px",
-                borderTop: "1px solid #B8B4B4",
-                margin: "0 auto 20px auto",
-              }} />
-
-              <div className="recommended-title">Recommended Properties For You !</div>
-
-              <div className="prop-carousel">
-                {paginated.map((property) => (
-                  <div className="prop-card" key={property.id}>
-                    {/* Image + Price Badge */}
-                    <div className="prop-img-wrap">
-                      <img src={property.images?.[0] || property.image} alt={property.title} />
-                      <div className="prop-price-badge">
-                        {(property.monthlyRent * 10).toLocaleString()} Pkr
+            <button type="button" className="header-logout-btn" onClick={() => logout()}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Log Out</span>
+            </button>
+          </div>
+        </header>
+        <div className="page-content">
+          <div className="dashboard-top">
+            <div className="dashboard-main">
+              <section className="card overview-card">
+                <div className="card-head">
+                  <h2 className="card-title">Overview</h2>
+                  <select className="date-select" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as any)}>
+                    <option value="last6m">Last 6 months</option>
+                    <option value="thisYear">This Year</option>
+                    <option value="all">All Time</option>
+                  </select>
+                </div>
+                <div className="ov-balance-label">Total Balance</div>
+                <div className="ov-balance-num">Pkr 324,000.00</div>
+                <div className="ov-balance-sub">Last 6 months</div>
+                <div className="ov-chart">
+                  <div className="ov-chart-yaxis">
+                    <span>60K</span><span>40K</span><span>20K</span><span>0</span>
+                  </div>
+                  <div className="ov-chart-bars">
+                    {barData.map((d, i) => (
+                      <div className="ov-chart-col" key={d.m}>
+                        <div
+                          className={`ov-chart-bar ${activeBar === i ? 'active' : ''}`}
+                          style={{ height: `${Math.round(d.v * 1.8)}px` }}
+                          onClick={() => setActiveBar(i)}
+                          title={`${d.m}: Pkr ${d.v}k`}
+                        />
+                        <span className="ov-chart-label">{d.m}</span>
                       </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            </div>
+            <aside className="dashboard-right">
+              <div className="stat-card income">
+                <div className="stat-headrow">
+                  <div className="stat-icon-circle income">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="20" x2="12" y2="10" /><polyline points="18 20 18 4" /></svg>
+                  </div>
+                  <span className="stat-pill up">{'\u2191'} 12.5%</span>
+                </div>
+                <div className="stat-body">
+                  <span className="stat-label">Income</span>
+                  <span className="stat-amount">Pkr 390,000.00</span>
+                  <span className="stat-sub">Last 6 months</span>
+                </div>
+              </div>
+              <div className="stat-card expenses">
+                <div className="stat-headrow">
+                  <div className="stat-icon-circle expenses">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>
+                  </div>
+                  <span className="stat-pill down">{'\u2193'} 4.2%</span>
+                </div>
+                <div className="stat-body">
+                  <span className="stat-label">Expenses</span>
+                  <span className="stat-amount">Pkr 66,000.00</span>
+                  <span className="stat-sub">Last 6 months</span>
+                </div>
+              </div>
+              <div className="card widget-card">
+                <div className="widget-head">
+                  <h3 className="card-title">Quick Actions</h3>
+                </div>
+                <div className="quick-actions-grid">
+                  <Link href="/dashboard/properties" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#EEF4FF', color: '#2563EB' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg>
                     </div>
-
-                    {/* Card Body */}
-                    <div className="prop-body">
-                      <div className="prop-name">{property.title}</div>
-                      <div className="prop-rent">
-                        Rented Monthly {property.monthlyRent.toLocaleString()} Pkr
+                    <span className="qa-action-label">Add Property</span>
+                  </Link>
+                  <Link href="/rentals" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#ECFDF3', color: '#16A34A' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
+                    </div>
+                    <span className="qa-action-label">Add Rental</span>
+                  </Link>
+                  <Link href="/maintenance" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#FFF1EB', color: '#FF6B35' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></svg>
+                    </div>
+                    <span className="qa-action-label">Maintenance</span>
+                  </Link>
+                  <Link href="/agreements" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#EEF4FF', color: '#2563EB' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>
+                    </div>
+                    <span className="qa-action-label">Create Agreement</span>
+                  </Link>
+                  <Link href="/finance-report" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#EEF4FF', color: '#2563EB' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>
+                    </div>
+                    <span className="qa-action-label">Add Expense</span>
+                  </Link>
+                  <Link href="/utility-bills" className="qa-action">
+                    <div className="qa-action-icon" style={{ background: '#FEE2E2', color: '#EF4444' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
+                    </div>
+                    <span className="qa-action-label">Pay Bill</span>
+                  </Link>
+                </div>
+              </div>
+            </aside>
+          </div>
+          <div className="dashboard-bottom">
+            <div className="dashboard-main">
+              <section className="rec-section">
+                <div className="rec-header-row">
+                  <h2 className="rec-h2">Recommended Properties For You</h2>
+                  <Link href="/dashboard/properties" className="rec-view-all">
+                    View All
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6" /></svg>
+                  </Link>
+                </div>
+                <div className="property-grid">
+                  {recommended.map((prop) => (
+                    <article key={prop.id} className="property-card">
+                      <div className="property-media">
+                        <img src={prop.image} alt={prop.title} className="property-img" />
+                        <span className="price-badge">{prop.price}</span>
+                        <button type="button" className={`property-fav-btn ${prop.liked ? 'active' : ''}`} onClick={() => toggleLike(prop.id)} aria-label="Toggle favorite">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill={prop.liked ? '#EF4444' : 'none'} stroke="currentColor" strokeWidth="2">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                          </svg>
+                        </button>
                       </div>
-                      <div className="prop-address">{property.address}</div>
-
-                      {/* Feature Tags */}
-                      <div className="prop-features">
-                        <div className="prop-feature">
-                          <div className="prop-feature-dot" />
-                          Newly Constructed
+                      <div className="property-body">
+                        <h3 className="property-title">{prop.title}</h3>
+                        <div className="property-loc">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
+                          {prop.location}
                         </div>
-                        <div className="prop-feature">
-                          <div className="prop-feature-dot" />
-                          Double Story
+                        <p className="property-rent">{prop.rent}</p>
+                        <div className="property-features">
+                          <span className="property-feature">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14" /><path d="M9 21v-6h6v6" /></svg>
+                            {prop.beds} Beds
+                          </span>
+                          <span className="property-feature">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5" /><path d="M2 12h20M6 12v7M18 12v7M2 12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2" /></svg>
+                            {prop.baths} Baths
+                          </span>
+                          <span className="property-feature">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" /></svg>
+                            {prop.floors} Floors
+                          </span>
                         </div>
-                        <div className="prop-feature">
-                          <div className="prop-feature-dot" />
-                          Ideal Location
+                        <div className="property-actions">
+                          <button type="button" className="property-button" onClick={() => router.push(`/dashboard/property/${prop.id}`)}>
+                            View Details
+                          </button>
+                          <button type="button" className="icon-button" onClick={() => router.push(`/dashboard/property/${prop.id}`)} aria-label="Open property details">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                          </button>
                         </div>
                       </div>
-
-                      <Link href={`/dashboard/property/${property.id}`} className="prop-view-btn">
-                        Click For More
-                      </Link>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            </div>
+            <aside className="dashboard-right">
+              <div className="card widget-card">
+                <div className="widget-head">
+                  <h3 className="card-title">Market Activity</h3>
+                  <Link href="/buy-sell" className="widget-link">View All</Link>
+                </div>
+                {marketRows.map((row) => (
+                  <div className="activity-row" key={row.label}>
+                    <div className="market-icon-tile" style={{ background: row.bg, color: row.color }}>
+                      {renderMarketIcon(row.iconType)}
+                    </div>
+                    <div className="market-txt">
+                      <div className="market-label">{row.label}</div>
+                      <div className="market-value">{row.value}</div>
+                    </div>
+                    <div className="market-stat">
+                      <span className="market-change">{row.change}</span>
+                      <span className="market-sub">{row.sub}</span>
                     </div>
                   </div>
                 ))}
               </div>
-
-              {/* Load More */}
-              <div className="load-more-wrap" style={{ marginTop: "20px" }}>
-                <button
-                  className="load-more-btn"
-                  onClick={() => setCurrentPage(p => (p < totalPages ? p + 1 : 1))}
-                >
-                  Load More Properties
-                </button>
+              <div className="card widget-card">
+                <div className="widget-head">
+                  <h3 className="card-title">Your Watchlist</h3>
+                  <Link href="/dashboard/properties" className="widget-link">View All</Link>
+                </div>
+                {watchlist.map((item) => (
+                  <div className="watchlist-item" key={item.id}>
+                    <img src={item.image} alt={item.title} className="watchlist-image" />
+                    <div className="watch-txt">
+                      <div className="watch-name">{item.title}</div>
+                      <div className="watch-loc">{item.location}</div>
+                      <div className="watch-price">{item.price}</div>
+                    </div>
+                    <button type="button" className={`watch-fav-btn ${item.liked ? 'active' : ''}`} onClick={() => toggleWatchlist(item.id)} aria-label="Toggle favorite">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill={item.liked ? '#EF4444' : 'none'} stroke="currentColor" strokeWidth="2">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
               </div>
-            </div>
-
+            </aside>
           </div>
         </div>
       </div>
-    </>
+      <ValuationRequestModal
+        open={showValModal}
+        onClose={() => setShowValModal(false)}
+        properties={allProperties}
+        defaultName={user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Ali Ahmed Khan'}
+        defaultEmail={user?.email || ''}
+      />
+    </div>
   );
 }

@@ -1,18 +1,8 @@
-"use client";
+'use client';
 
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
-import {
-  MdDashboard, MdApartment, MdHandyman,
-  MdDescription, MdBarChart, MdAssessment, MdSell,
-  MdSettings, MdWarning, MdGridView, MdClose,
-} from "react-icons/md";
-import { FaHome, FaUserTie, FaIdBadge } from "react-icons/fa";
-import { RiMoneyDollarCircleLine } from "react-icons/ri";
-import { BiLogOut } from "react-icons/bi";
-import { useAuth } from "./AuthProvider";
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useAuth } from './AuthProvider';
 
 interface SidebarProps {
   firstName?: string;
@@ -20,470 +10,543 @@ interface SidebarProps {
   userAvatar?: string;
 }
 
-const navItems = [
-  { label: "Dashboard",         href: "/dashboard",              icon: MdDashboard },
-  { label: "My Properties",     href: "/dashboard/properties",   icon: MdApartment },
-  { label: "Rentals",           href: "/rentals",                icon: FaHome },
-  { label: "Maintenance",       href: "/maintenance",            icon: MdHandyman },
-  { label: "Utility Bills",     href: "/utility-bills",          icon: RiMoneyDollarCircleLine },
-  { label: "Agreements",        href: "/agreements",             icon: MdDescription },
-  { label: "Finance Report",    href: "/finance-report",         icon: MdBarChart },
-  { label: "Assets Valuations", href: "/assets-valuations",      icon: MdAssessment },
-  { label: "Buy/Sell Property", href: "/buy-sell",               icon: MdSell },
-  { label: "Settings",          href: "/settings",               icon: MdSettings },
-  { label: "Submit An Issue",   href: "/submit-issue",           icon: MdWarning },
-];
-
-// Bottom nav — 5 primary items + "More" trigger
-const bottomNavItems = [
-  { label: "Dashboard",    href: "/dashboard",            icon: MdDashboard },
-  { label: "Properties",  href: "/dashboard/properties", icon: MdApartment },
-  { label: "Rentals",     href: "/rentals",              icon: FaHome },
-  { label: "Maintenance", href: "/maintenance",          icon: MdHandyman },
-  { label: "Settings",    href: "/settings",             icon: MdSettings },
-];
-
-// Extra items shown in the "More" slide-up drawer
-const moreNavItems = [
-  { label: "Utility Bills",     href: "/utility-bills",     icon: RiMoneyDollarCircleLine },
-  { label: "Agreements",        href: "/agreements",         icon: MdDescription },
-  { label: "Finance Report",    href: "/finance-report",     icon: MdBarChart },
-  { label: "Assets Valuations", href: "/assets-valuations",  icon: MdAssessment },
-  { label: "Buy/Sell Property", href: "/buy-sell",           icon: MdSell },
-  { label: "Submit An Issue",   href: "/submit-issue",       icon: MdWarning },
-];
-
 export default function Sidebar({ firstName, lastName, userAvatar }: SidebarProps) {
   const pathname = usePathname();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const { logout } = useAuth();
+  const { user } = useAuth();
 
-  const isActiveHref = (href: string) => {
-    if (href === "/dashboard") return pathname === "/dashboard";
-    if (href === "/dashboard/properties")
-      return pathname.startsWith("/dashboard/properties") || pathname.startsWith("/dashboard/property");
+  const avatar =
+    userAvatar ||
+    user?.avatarUrl ||
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80';
+  const fullName =
+    firstName && lastName
+      ? `${firstName} ${lastName}`
+      : user?.firstName
+      ? `${user.firstName} ${user.lastName || ''}`.trim()
+      : 'Ali Ahmed Khan';
+
+  const isActive = (href: string) => {
+    if (href === '/dashboard') return pathname === '/dashboard';
+    if (href === '/dashboard/properties')
+      return pathname.startsWith('/dashboard/properties') || pathname.startsWith('/dashboard/property');
+    if (href.startsWith('/dashboard?')) return pathname === '/dashboard';
     return pathname === href;
   };
 
   return (
     <>
       <style>{`
-        /* ── Mobile bottom nav (< 640px) ── */
-        .sidebar-bottom-nav {
-          display: flex;
-          position: fixed;
-          bottom: 0;
-          left: 0;
-          right: 0;
-          z-index: 100;
-          height: 64px;
-          background-color: #FFFFFF;
-          box-shadow: 0 -4px 20px rgba(0,0,0,0.10);
-          border-top: 1px solid #F0F0F0;
-          align-items: center;
-          justify-content: space-around;
-          padding: 0 8px;
-          font-family: var(--font-josefin-sans), sans-serif;
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        h1, h2, h3, h4, h5, h6, p, ul, li, button, input {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+          font-family: inherit;
+          font-size: inherit;
+          font-weight: inherit;
         }
 
-        /* ── Slim icon sidebar (640px–1023px) ── */
-        .sidebar-slim {
-          display: none;
-          width: 64px;
-          height: 100vh;
-          background-color: #FFFFFF;
-          border-radius: 0 16px 16px 0;
-          box-shadow: 4px 0 16px rgba(0,0,0,0.08);
-          flex-direction: column;
-          align-items: center;
+        /* ── Sidebar (274px, White) ── */
+        .pc-sidebar {
+          width: 274px;
+          min-width: 274px;
+          max-width: 274px;
           flex-shrink: 0;
-          overflow-y: hidden;
-          padding: 16px 0;
-          gap: 4px;
-          font-family: var(--font-josefin-sans), sans-serif;
-        }
-
-        /* ── Full sidebar (1024px+) ── */
-        .sidebar-full {
-          display: none;
-          width: 210px;
-          min-width: 210px;
-          height: 100vh;
+          align-self: flex-start;
           background-color: #FFFFFF;
-          border-radius: 0 24px 24px 0;
-          box-shadow: 4px 0 24px rgba(0,0,0,0.08);
-          flex-direction: column;
-          flex-shrink: 0;
-          overflow-y: hidden;
-          font-family: var(--font-josefin-sans), sans-serif;
-        }
-
-        @media (min-width: 640px) {
-          .sidebar-bottom-nav { display: none; }
-          .sidebar-slim        { display: flex; }
-          .sidebar-full        { display: none; }
-        }
-
-        @media (min-width: 1024px) {
-          .sidebar-slim { display: none; }
-          .sidebar-full { display: flex; }
-        }
-
-        /* Bottom nav item */
-        .bnav-item {
+          border-right: 1px solid #E5E7EB;
           display: flex;
           flex-direction: column;
+          position: sticky;
+          top: 0;
+          height: 100dvh;
+          overflow-y: auto;
+          scrollbar-width: none;
+          font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+          color: #172033;
+          z-index: 50;
+          box-sizing: border-box;
+          padding: 16px 12px;
+        }
+
+        .pc-sidebar::-webkit-scrollbar { display: none; }
+
+        /* Brand / Logo */
+        .pc-sb-brand {
+          display: flex;
           align-items: center;
-          justify-content: center;
-          gap: 3px;
-          flex: 1;
-          padding: 6px 4px;
+          padding: 6px 8px 14px;
+        }
+
+        .pc-sb-logo-link {
+          display: flex;
+          align-items: center;
           text-decoration: none;
-          border-radius: 12px;
-          transition: background-color 0.15s ease;
-          cursor: pointer;
+          width: 100%;
         }
 
-        .bnav-label {
-          font-size: 9px;
-          font-weight: 600;
+        .pc-sb-logo-img {
+          height: 38px;
+          width: auto;
+          max-width: 170px;
+          object-fit: contain;
+          display: block;
+        }
+
+        .pc-sb-logo-text {
+          font-size: 18px;
+          font-weight: 700;
+          color: #172033;
           white-space: nowrap;
-          font-family: var(--font-josefin-sans), sans-serif;
         }
 
-        /* Slim sidebar item */
-        .slim-item {
+        .pc-sb-logo-text span { color: #2563EB; }
+
+        /* User Profile Card */
+        .pc-sb-user-box {
           display: flex;
-          justify-content: center;
           align-items: center;
-          padding: 10px 0;
-          border-radius: 10px;
-          margin: 0 8px;
-          width: calc(100% - 16px);
-          transition: background-color 0.15s ease;
+          gap: 12px;
+          padding: 14px;
+          margin-bottom: 12px;
+          background: #F8FAFC;
+          border: 1px solid #E5E7EB;
+          border-radius: 12px;
+          box-sizing: border-box;
+          width: 100%;
         }
 
-        /* ── More drawer backdrop ── */
-        .more-backdrop {
-          display: none;
-          position: fixed;
-          inset: 0;
-          z-index: 98;
-          background-color: rgba(0,0,0,0.4);
+        .pc-sb-avatar-wrap {
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          border: 2px solid #FFFFFF;
+          box-shadow: 0 0 0 1px #E5E7EB;
+          overflow: hidden;
+          flex-shrink: 0;
         }
-        .more-backdrop.open { display: block; }
 
-        /* ── More slide-up drawer ── */
-        .more-drawer {
-          position: fixed;
-          left: 0;
-          right: 0;
-          bottom: 64px;
-          z-index: 99;
-          background-color: #FFFFFF;
-          border-radius: 20px 20px 0 0;
-          box-shadow: 0 -8px 32px rgba(0,0,0,0.15);
-          padding: 0 0 16px;
-          transform: translateY(100%);
-          transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-          font-family: var(--font-josefin-sans), sans-serif;
+        .pc-sb-avatar-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
         }
-        .more-drawer.open { transform: translateY(0); }
 
-        /* Drag handle */
-        .more-handle {
+        .pc-sb-user-info {
           display: flex;
-          justify-content: center;
-          padding: 12px 0 8px;
-        }
-        .more-handle-bar {
-          width: 36px;
-          height: 4px;
-          border-radius: 2px;
-          background-color: #D0D0D0;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 0;
+          flex: 1;
         }
 
-        /* Drawer header */
-        .more-drawer-header {
+        .pc-sb-user-greet {
+          font-size: 11px;
+          font-weight: 400;
+          color: #94A3B8;
+        }
+
+        .pc-sb-user-name {
+          font-size: 14px;
+          font-weight: 600;
+          color: #172033;
+        }
+
+        .pc-sb-user-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          height: 30px;
+          padding: 0 12px;
+          border: 1px solid #2563EB;
+          border-radius: 7px;
+          background: #FFFFFF;
+          color: #2563EB;
+          font-size: 11px;
+          font-weight: 500;
+          text-decoration: none;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: background 0.15s ease;
+        }
+
+        .pc-sb-user-btn:hover { background: #EEF4FF; }
+
+        /* Navigation */
+        .pc-sb-nav-list {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          flex: 1;
+        }
+
+        .pc-sb-nav-item {
+          position: relative;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 4px 20px 12px;
-          border-bottom: 1px solid #F0F0F0;
-          margin-bottom: 8px;
+          height: 46px;
+          padding: 0 12px;
+          border-radius: 8px;
+          color: #334155;
+          text-decoration: none;
+          font-size: 16px;
+          font-weight: 500;
+          transition: all 0.15s ease;
+          box-sizing: border-box;
         }
-        .more-drawer-title {
-          font-size: 15px;
-          font-weight: 700;
-          color: #222;
-          font-family: var(--font-josefin-sans), sans-serif;
+
+        .pc-sb-nav-item::before {
+          content: '';
+          position: absolute;
+          left: 0;
+          top: 50%;
+          transform: translateY(-50%) scaleY(0);
+          width: 3px;
+          height: 22px;
+          background: #1463E8;
+          border-radius: 999px;
+          transition: transform 0.15s ease;
         }
-        .more-close-btn {
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          background-color: #F5F5F5;
-          border: none;
-          cursor: pointer;
+
+        .pc-sb-nav-item:hover {
+          background: #EEF5FF;
+          color: #1463E8;
+        }
+
+        .pc-sb-nav-item.active {
+          color: #1463E8;
+          background: #EEF5FF;
+          font-weight: 600;
+        }
+
+        .pc-sb-nav-item.active::before {
+          transform: translateY(-50%) scaleY(1);
+        }
+
+        .pc-sb-nav-left {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+
+        .pc-sb-nav-icon {
+          width: 18px;
+          height: 18px;
           display: flex;
           align-items: center;
           justify-content: center;
+          flex-shrink: 0;
+          color: #64748B;
+          transition: color 0.15s ease;
         }
 
-        /* Drawer grid: 3 columns */
-        .more-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 4px;
-          padding: 8px 16px;
+        .pc-sb-nav-item:hover .pc-sb-nav-icon { color: #1463E8; }
+        .pc-sb-nav-item.active .pc-sb-nav-icon { color: #1463E8; }
+
+        .pc-sb-label { white-space: nowrap; }
+
+        .pc-sb-badge-new {
+          background: #FFF1EB;
+          color: #FF6B35;
+          font-size: 9px;
+          font-weight: 800;
+          padding: 2px 6px;
+          border-radius: 4px;
+          flex-shrink: 0;
         }
 
-        /* Each drawer item */
-        .more-grid-item {
+        .pc-sb-badge-count {
+          background-color: #2563EB;
+          color: #FFFFFF;
+          font-size: 10px;
+          font-weight: 700;
+          width: 17px;
+          height: 17px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+
+        /* Sidebar Footer */
+        .pc-sb-footer {
+          padding: 12px 8px 4px;
+          margin-top: 12px;
+          border-top: 1px solid #F1F5F9;
+          font-size: 10px;
+          color: #94A3B8;
           display: flex;
           flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          padding: 12px 8px;
-          border-radius: 12px;
+          gap: 4px;
+        }
+
+        .pc-sb-footer-links {
+          display: flex;
+          gap: 8px;
+        }
+
+        .pc-sb-footer-links a {
+          color: #94A3B8;
           text-decoration: none;
-          cursor: pointer;
-          transition: background-color 0.15s ease;
-        }
-        .more-grid-item:active { background-color: #FFF3EE; }
-
-        .more-grid-label {
-          font-size: 10px;
-          font-weight: 600;
-          color: #444;
-          text-align: center;
-          line-height: 1.3;
-          font-family: var(--font-josefin-sans), sans-serif;
         }
 
-        /* Hide drawer + backdrop on tablet/desktop */
-        @media (min-width: 640px) {
-          .more-backdrop { display: none !important; }
-          .more-drawer   { display: none !important; }
+        .pc-sb-footer-links a:hover { color: #2563EB; }
+
+        /* ── Mobile Bottom Navigation (< 641px) ── */
+        .pc-sidebar-mobile-nav { display: none; }
+
+        /* Laptop: 230px sidebar */
+        @media (max-width: 1200px) {
+          .pc-sidebar {
+            width: 230px;
+            min-width: 230px;
+            max-width: 230px;
+          }
+        }
+
+        /* Tablet: icon-only 72px sidebar, hide labels */
+        @media (max-width: 900px) {
+          .pc-sidebar {
+            width: 72px;
+            min-width: 72px;
+            max-width: 72px;
+            padding: 16px 8px;
+            align-items: center;
+          }
+          .pc-sb-brand { padding: 6px 0 14px; }
+          .pc-sb-logo-img {
+            height: 34px;
+            max-width: 34px;
+            object-fit: cover;
+          }
+          .pc-sb-logo-text,
+          .pc-sb-user-info,
+          .pc-sb-user-btn,
+          .pc-sb-label,
+          .pc-sb-badge-new,
+          .pc-sb-badge-count,
+          .pc-sb-footer,
+          .pc-sb-nav-item::before {
+            display: none;
+          }
+          .pc-sb-user-box {
+            justify-content: center;
+            padding: 10px;
+          }
+          .pc-sb-avatar-wrap {
+            width: 40px;
+            height: 40px;
+          }
+          .pc-sb-nav-item {
+            justify-content: center;
+            padding: 0;
+            width: 44px;
+            height: 46px;
+          }
+          .pc-sb-nav-left { gap: 0; }
+          .pc-sb-nav-icon { width: 20px; height: 20px; }
+        }
+
+        /* Mobile: hide sidebar, show bottom navigation */
+        @media (max-width: 640px) {
+          .pc-sidebar { display: none; }
+          .pc-sidebar-mobile-nav {
+            display: flex;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            background-color: #FFFFFF;
+            border-top: 1px solid #E5E7EB;
+            z-index: 100;
+            align-items: center;
+            justify-content: space-around;
+            padding: 0 4px;
+          }
+          .pc-mb-nav-link {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            color: #64748B;
+            font-size: 10px;
+            text-decoration: none;
+            font-weight: 500;
+          }
+          .pc-mb-nav-link.active {
+            color: #1463E8;
+            font-weight: 700;
+          }
         }
       `}</style>
 
-      {/* ══════════════════════════════════════════
-          MOBILE (< 640px): Fixed Bottom Nav Bar
-      ══════════════════════════════════════════ */}
-      <nav className="sidebar-bottom-nav">
-        {bottomNavItems.map(({ label, href, icon: Icon }) => {
-          const active = isActiveHref(href);
-          return (
-            <Link key={href} href={href} className="bnav-item" style={{ backgroundColor: active ? "#FFF3EE" : "transparent" }}>
-              <Icon size={22} color={active ? "#FE7A42" : "#AAAAAA"} />
-              <span className="bnav-label" style={{ color: active ? "#FE7A42" : "#AAAAAA" }}>
-                {label}
-              </span>
-            </Link>
-          );
-        })}
-
-        {/* More button */}
-        <button
-          className="bnav-item"
-          onClick={() => setMoreOpen(true)}
-          style={{
-            backgroundColor: moreOpen ? "#FFF3EE" : "transparent",
-            border: "none",
-            cursor: "pointer",
-          }}
-        >
-          <MdGridView size={22} color={moreOpen ? "#FE7A42" : "#AAAAAA"} />
-          <span className="bnav-label" style={{ color: moreOpen ? "#FE7A42" : "#AAAAAA" }}>More</span>
-        </button>
-      </nav>
-
-      {/* ══════════════════════════════════════════
-          MOBILE: Backdrop (closes drawer on tap)
-      ══════════════════════════════════════════ */}
-      <div
-        className={`more-backdrop${moreOpen ? " open" : ""}`}
-        onClick={() => setMoreOpen(false)}
-      />
-
-      {/* ══════════════════════════════════════════
-          MOBILE: Slide-up "More" Drawer
-      ══════════════════════════════════════════ */}
-      <div className={`more-drawer${moreOpen ? " open" : ""}`}>
-        {/* Drag handle */}
-        <div className="more-handle">
-          <div className="more-handle-bar" />
-        </div>
-
-        {/* Header */}
-        <div className="more-drawer-header">
-          <span className="more-drawer-title">More Options</span>
-          <button className="more-close-btn" onClick={() => setMoreOpen(false)}>
-            <MdClose size={16} color="#666" />
-          </button>
-        </div>
-
-        {/* 3-column grid of nav items */}
-        <div className="more-grid">
-          {moreNavItems.map(({ label, href, icon: Icon }) => {
-            const active = isActiveHref(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className="more-grid-item"
-                onClick={() => setMoreOpen(false)}
-                style={{ backgroundColor: active ? "#FFF3EE" : "transparent" }}
-              >
-                <div style={{
-                  width: "44px", height: "44px",
-                  borderRadius: "12px",
-                  backgroundColor: active ? "#FE7A42" : "#F5F5F5",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                }}>
-                  <Icon size={22} color={active ? "#FFFFFF" : "#FE7A42"} />
-                </div>
-                <span className="more-grid-label" style={{ color: active ? "#FE7A42" : "#444" }}>
-                  {label}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ══════════════════════════════════════════
-          TABLET (640px–1023px): Slim Icon Sidebar
-      ══════════════════════════════════════════ */}
-      <aside className="sidebar-slim">
-        <Image src="/logo.png" alt="PropCarers" width={36} height={36} style={{ objectFit: "contain", marginBottom: "10px" }} />
-        <div style={{ height: "1px", backgroundColor: "#F0F0F0", width: "75%", marginBottom: "8px" }} />
-        {navItems.map(({ label, href, icon: Icon }) => {
-          const active = isActiveHref(href);
-          return (
-            <Link key={href} href={href} title={label} style={{ textDecoration: "none", width: "100%" }}>
-              <div className="slim-item" style={{ backgroundColor: active ? "#FE7A42" : "transparent" }}>
-                <Icon size={20} color={active ? "#FFFFFF" : "#FE7A42"} />
-              </div>
-            </Link>
-          );
-        })}
-      </aside>
-
-      {/* ══════════════════════════════════════════
-          DESKTOP (1024px+): Full Sidebar
-      ══════════════════════════════════════════ */}
-      <aside className="sidebar-full">
+      {/* Desktop / Tablet Sidebar (collapses to icon-only via CSS) */}
+      <aside className="pc-sidebar">
         {/* Logo */}
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "22px 20px 16px" }}>
-          <Image src="/logo.png" alt="PropCarers Logo" width={130} height={38} style={{ objectFit: "contain" }} />
+        <div className="pc-sb-brand">
+          <Link href="/dashboard" className="pc-sb-logo-link" title="PropCarers Dashboard">
+            <img src="/logo.png" alt="PropCarers.com" className="pc-sb-logo-img" />
+          </Link>
         </div>
-
-        <div style={{ height: "1px", backgroundColor: "#E8E8E8", margin: "0 16px" }} />
 
         {/* User Profile */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 16px" }}>
-          <div style={{
-            flexShrink: 0, width: "68px", height: "70px",
-            borderRadius: "10px", backgroundColor: "#D9D9D9", position: "relative",
-          }}>
-            <div style={{
-              position: "absolute", top: "7px", left: "10px",
-              width: "49px", height: "54px", backgroundColor: "#FFFFFF",
-              display: "flex", alignItems: "flex-end", justifyContent: "center", overflow: "hidden",
-            }}>
-              {userAvatar
-                ? <Image src={userAvatar} alt={`${firstName} ${lastName}`} width={49} height={54} style={{ objectFit: "cover" }} />
-                : <FaUserTie size={38} color="#AAAAAA" style={{ marginBottom: "-2px" }} />
-              }
-            </div>
+        <Link href="/profile" className="pc-sb-user-box" title="View Profile">
+          <div className="pc-sb-avatar-wrap">
+            <img src={avatar} alt={fullName} className="pc-sb-avatar-img" />
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
-            <div style={{ fontWeight: 400, fontSize: "14px", lineHeight: "1.3", color: "#444444" }}>
-              Hi!{" "}
-              <span style={{ fontWeight: 700, fontSize: "16px", color: "#1B4587" }}>
-                {firstName} {lastName}
-              </span>
-            </div>
-            <Link href="/profile" style={{ textDecoration: "none" }}>
-              <span style={{
-                display: "inline-flex", alignItems: "center", gap: "4px",
-                padding: "4px 10px 4px 7px",
-                backgroundColor: "#FE7A42", color: "#FFFFFF",
-                borderRadius: "20px", fontSize: "11px", fontWeight: 600,
-                cursor: "pointer", whiteSpace: "nowrap",
-              }}>
-                <FaIdBadge size={11} color="#FFFFFF" />
-                View Profile
-              </span>
-            </Link>
+          <div className="pc-sb-user-info">
+            <span className="pc-sb-user-greet">Good Morning</span>
+            <span className="pc-sb-user-name">{fullName}</span>
           </div>
-        </div>
+          <span className="pc-sb-user-btn">View Profile</span>
+        </Link>
 
-        <div style={{ height: "1px", backgroundColor: "#E8E8E8", margin: "0 16px 4px" }} />
+        {/* Navigation */}
+        <nav className="pc-sb-nav-list">
+          <Link href="/dashboard" className={`pc-sb-nav-item ${isActive('/dashboard') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /></svg>
+              </span>
+              <span className="pc-sb-label">Dashboard</span>
+            </div>
+          </Link>
 
-        {/* Nav Items */}
-        <nav style={{
-          padding: "4px 10px", display: "flex", flexDirection: "column",
-          gap: "2px", minHeight: 0,
-          overflowY: "auto", overflowX: "hidden",
-          flex: 1,
-        }}>
-          {navItems.map(({ label, href, icon: Icon }) => {
-            const active = isActiveHref(href);
-            return (
-              <Link key={href} href={href} style={{ textDecoration: "none" }}>
-                <div style={{
-                  display: "flex", alignItems: "center", gap: "12px",
-                  padding: "9px 14px", borderRadius: "12px",
-                  backgroundColor: active ? "#FE7A42" : "transparent",
-                  color: active ? "#FFFFFF" : "#444444",
-                  cursor: "pointer", transition: "background-color 0.15s ease",
-                }}>
-                  <Icon size={20} color={active ? "#FFFFFF" : "#FE7A42"} style={{ flexShrink: 0 }} />
-                  <span style={{
-                    fontSize: "14px", fontWeight: active ? 600 : 400,
-                    letterSpacing: "0.01em", whiteSpace: "nowrap",
-                  }}>
-                    {label}
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
+          <Link href="/dashboard/properties" className={`pc-sb-nav-item ${isActive('/dashboard/properties') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01" /></svg>
+              </span>
+              <span className="pc-sb-label">My Properties</span>
+            </div>
+          </Link>
+
+          <Link href="/buy-sell" className={`pc-sb-nav-item ${isActive('/buy-sell') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 3l4 4-4 4" /><path d="M20 7H4" /><path d="M8 21l-4-4 4-4" /><path d="M4 17h16" /></svg>
+              </span>
+              <span className="pc-sb-label">Property Trading</span>
+            </div>
+            <span className="pc-sb-badge-new">NEW</span>
+          </Link>
+
+          <Link href="/rentals" className={`pc-sb-nav-item ${isActive('/rentals') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
+              </span>
+              <span className="pc-sb-label">Rentals</span>
+            </div>
+          </Link>
+
+          <Link href="/maintenance" className={`pc-sb-nav-item ${isActive('/maintenance') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></svg>
+              </span>
+              <span className="pc-sb-label">Maintenance</span>
+            </div>
+          </Link>
+
+          <Link href="/utility-bills" className={`pc-sb-nav-item ${isActive('/utility-bills') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
+              </span>
+              <span className="pc-sb-label">Utility Bills</span>
+            </div>
+          </Link>
+
+          <Link href="/agreements" className={`pc-sb-nav-item ${isActive('/agreements') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /></svg>
+              </span>
+              <span className="pc-sb-label">Agreements</span>
+            </div>
+          </Link>
+
+          <Link href="/finance-report" className={`pc-sb-nav-item ${isActive('/finance-report') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+              </span>
+              <span className="pc-sb-label">Finance Report</span>
+            </div>
+          </Link>
+
+          <Link href="/assets-valuations" className={`pc-sb-nav-item ${isActive('/assets-valuations') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="6" /><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11" /></svg>
+              </span>
+              <span className="pc-sb-label">Assets Valuations</span>
+            </div>
+          </Link>
+
+          <Link href="/buy-sell" className={`pc-sb-nav-item ${isActive('/buy-sell') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
+              </span>
+              <span className="pc-sb-label">Buy / Sell Property</span>
+            </div>
+          </Link>
+
+          <Link href="/settings" className={`pc-sb-nav-item ${isActive('/settings') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+              </span>
+              <span className="pc-sb-label">Settings</span>
+            </div>
+          </Link>
+
+          <Link href="/submit-issue" className={`pc-sb-nav-item ${isActive('/submit-issue') ? 'active' : ''}`}>
+            <div className="pc-sb-nav-left">
+              <span className="pc-sb-nav-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+              </span>
+              <span className="pc-sb-label">Submit An Issue</span>
+            </div>
+          </Link>
         </nav>
 
-        {/* Footer */}
-        <div style={{ padding: "10px 16px 14px", textAlign: "center", borderTop: "1px solid #E8E8E8", flexShrink: 0 }}>
-          <button
-            onClick={() => { logout(); }}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: "6px",
-              background: "#FE7A42", color: "#FFFFFF", border: "none",
-              borderRadius: "20px", padding: "6px 16px", marginBottom: "8px",
-              fontSize: "11px", fontWeight: 600, cursor: "pointer",
-            }}
-          >
-            <BiLogOut size={14} color="#FFFFFF" />
-            Log Out
-          </button>
-          <p style={{ fontSize: "10px", fontWeight: 600, color: "#444444", margin: "0 0 2px" }}>
-            Safeguard Your Rental Journey
-          </p>
-          <p style={{ fontSize: "9px", color: "#999999", margin: "0 0 6px" }}>
-            © 2025 PropCarers. | Let Us Care Your Property
-          </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
-            {["Social Connect", "Privacy Policy", "Accessibility Statement"].map((link) => (
-              <Link key={link} href="#" style={{ fontSize: "8px", color: "#AAAAAA", textDecoration: "none" }}>
-                {link}
-              </Link>
-            ))}
+        {/* Sidebar Footer */}
+        <div className="pc-sb-footer">
+          <div>© 2025 PropCarers. All rights reserved.</div>
+          <div className="pc-sb-footer-links">
+            <Link href="/settings">Privacy Policy</Link>
+            <Link href="/settings">Terms &amp; Conditions</Link>
           </div>
         </div>
       </aside>
+
+      {/* Mobile Bottom Navigation (< 641px) */}
+      <nav className="pc-sidebar-mobile-nav">
+        <Link href="/dashboard" className={`pc-mb-nav-link ${isActive('/dashboard') ? 'active' : ''}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
+          <span>Home</span>
+        </Link>
+        <Link href="/dashboard/properties" className={`pc-mb-nav-link ${isActive('/dashboard/properties') ? 'active' : ''}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /></svg>
+          <span>Properties</span>
+        </Link>
+        <Link href="/buy-sell" className={`pc-mb-nav-link ${isActive('/buy-sell') ? 'active' : ''}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 3l4 4-4 4" /><path d="M20 7H4" /><path d="M8 21l-4-4 4-4" /><path d="M4 17h16" /></svg>
+          <span>Trade</span>
+        </Link>
+        <Link href="/profile" className={`pc-mb-nav-link ${isActive('/profile') ? 'active' : ''}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /></svg>
+          <span>Profile</span>
+        </Link>
+      </nav>
     </>
   );
 }

@@ -1,15 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --propcarers-orange: #FE7A42;
-  --propcarers-blue: #2356A6;
-  --text-gray: #686868;
-  --bg-cream: #FAF9F6;
+  --propcarers-orange: #FF5A1F;
+  --propcarers-blue: #2878F0;
+  --text-gray: #697586;
+  --bg-cream: #F8FAFC;
+  --font-inter: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-body {
-  font-family: var(--font-josefin-sans), sans-serif;
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-cream);
+  font-family: 'Inter', var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: #F8FAFC;
+  color: #182230;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6, p, ul, li, button, input {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }

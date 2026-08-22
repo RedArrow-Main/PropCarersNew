@@ -69,6 +69,14 @@ export function usePropertiesData(): Bundle {
     };
   }, []);
 
+  // Poll the API so any mounted page (finance report, maintenance, utility
+  // bills) reflects newly added/edited/deleted properties in near real time
+  // without requiring a manual refresh.
+  useEffect(() => {
+    const id = setInterval(() => setRevision((v) => v + 1), 20000);
+    return () => clearInterval(id);
+  }, []);
+
   // Scope properties to the logged-in user (multi-tenant).
   // Admins see all properties. The static fallback has no ownerId,
   // so we only filter real API data for non-admin users.

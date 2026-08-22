@@ -10,6 +10,7 @@ export interface AuthUser {
   firstName?: string | null;
   lastName?: string | null;
   role?: string | null;
+  avatarUrl?: string | null;
 }
 
 interface AuthContextValue {

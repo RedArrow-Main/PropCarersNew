@@ -3,25 +3,55 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
-import { MdNotifications, MdDownload, MdChevronLeft, MdChevronRight } from "react-icons/md";
+import { MdNotifications, MdDownload } from "react-icons/md";
 import { BiLogOut } from "react-icons/bi";
 import Image from "next/image";
 import Link from "next/link";
 import { usePropertiesData } from '@/lib/useProperties';
+import { downloadMaintenancePdf } from '@/lib/rentalPdf';
 
-const ITEMS_PER_PAGE = 6;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_MAP: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const YEARS = [2022, 2023, 2024, 2025, 2026];
+
+function normMonth(value?: string): string {
+  if (!value) return "";
+  const v = value.trim().toLowerCase();
+  // YYYY-MM or YYYY/MM
+  let m = v.match(/^(\d{4})[-/](\d{1,2})$/);
+  if (m) return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}`;
+  // MMM-YYYY or MMM/YYYY (case-insensitive: Jan-2023, DEC-2022, etc.)
+  m = v.match(/^([a-z]{3})[-/](\d{4})$/);
+  if (m && MONTH_MAP[m[1]]) return `${m[2]}-${String(MONTH_MAP[m[1]]).padStart(2, "0")}`;
+  const d = new Date(value);
+  if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return "";
+}
+
+function statusBadge(value: string | undefined, kind: "work" | "bill") {
+  const v = (value || "").toLowerCase();
+  if (kind === "work") {
+    if (v === "completed") return { backgroundColor: "#E6F4EA", color: "#1E7A34", label: "Completed" };
+    if (v === "uncomplete") return { backgroundColor: "#FDECEA", color: "#C0392B", label: "UnComplete" };
+    return { backgroundColor: "#FEF3E0", color: "#B26A00", label: "In Progress" };
+  }
+  return v === "paid"
+    ? { backgroundColor: "#E6F4EA", color: "#1E7A34", label: "Paid" }
+    : { backgroundColor: "#FDECEA", color: "#C0392B", label: "UnPaid" };
+}
+
+const badgeStyle = { fontSize: "11px", fontWeight: 600, padding: "3px 9px", borderRadius: 999, whiteSpace: "nowrap" } as const;
 
 export default function MaintenanceReportPage() {
   const params = useParams();
   const { allProperties, maintenanceTransactions } = usePropertiesData();
   const propertyId = parseInt(params.id as string, 10);
   const property = allProperties.find(p => p.id === propertyId);
-  const transactions = maintenanceTransactions[propertyId] || [];
-
-  const [currentPage, setCurrentPage] = useState(1);
   const [fromMonth, setFromMonth] = useState("Jan-2022");
-  const [toMonth, setToMonth] = useState("May-2023");
+  const [toMonth, setToMonth] = useState("Dec-2026");
 
   if (!property) {
     return (
@@ -31,11 +61,17 @@ export default function MaintenanceReportPage() {
     );
   }
 
-  const totalPages = Math.ceil(transactions.length / ITEMS_PER_PAGE);
-  const paginatedTransactions = transactions.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+  const fromKey = normMonth(fromMonth);
+  const toKey = normMonth(toMonth);
+  const transactions = [...(maintenanceTransactions[propertyId] || [])]
+    .sort((a, b) => (b.id || 0) - (a.id || 0))
+    .filter((t) => {
+      const k = normMonth(t.month);
+      if (!k) return true;
+      if (fromKey && k < fromKey) return false;
+      if (toKey && k > toKey) return false;
+      return true;
+    });
 
   const propertyIdDisplay = `#DM${String(property.id).padStart(5, "0")}`;
 
@@ -459,10 +495,10 @@ export default function MaintenanceReportPage() {
               <div className="mr-top-section">
                 <div className="mr-view-trans">
                   <span className="mr-view-trans-label">View Transactions of</span>
-                  <div className="mr-prop-pill">
-                    <Image src="/line.png" alt="property icon" width={14} height={14} />
-                    Flat # 12, City Trade Center
-                  </div>
+                    <div className="mr-prop-pill">
+                      <Image src="/line.png" alt="property icon" width={14} height={14} />
+                      {property.title}
+                    </div>
                 </div>
 
                 <div className="mr-select-months">
@@ -474,11 +510,13 @@ export default function MaintenanceReportPage() {
                       value={fromMonth}
                       onChange={(e) => setFromMonth(e.target.value)}
                     >
-                      {MONTHS.map((month, idx) => (
-                        <option key={`from-${idx}`} value={`${month}-2022`}>
-                          {month}-2022
-                        </option>
-                      ))}
+                      {YEARS.flatMap((year) =>
+                        MONTHS.map((month) => (
+                          <option key={`from-${year}-${month}`} value={`${month}-${year}`}>
+                            {month}-{year}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -488,11 +526,13 @@ export default function MaintenanceReportPage() {
                       value={toMonth}
                       onChange={(e) => setToMonth(e.target.value)}
                     >
-                      {MONTHS.map((month, idx) => (
-                        <option key={`to-${idx}`} value={`${month}-2023`}>
-                          {month}-2023
-                        </option>
-                      ))}
+                      {YEARS.flatMap((year) =>
+                        MONTHS.map((month) => (
+                          <option key={`to-${year}-${month}`} value={`${month}-${year}`}>
+                            {month}-{year}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
@@ -503,7 +543,7 @@ export default function MaintenanceReportPage() {
                 <div className="mr-heading">
                   <div className="mr-heading-title">
                     <span className="mr-heading-maint">Maintenance:</span>
-                    <span className="mr-heading-address">Flat # 12, 3rd Floor, CTC</span>
+                    <span className="mr-heading-address">{property.title}</span>
                   </div>
                   <div className="mr-property-info" style={{ borderBottom: "none", margin: 0, padding: "8px 0" }}>
                     <div className="mr-prop-info-item">
@@ -512,15 +552,24 @@ export default function MaintenanceReportPage() {
                     </div>
                     <div className="mr-prop-info-item">
                       <span className="mr-prop-info-label">Location:</span>
-                      <span className="mr-prop-info-value">New City Phase II, Wahcantt</span>
+                      <span className="mr-prop-info-value">{property.address}</span>
                     </div>
                     <div className="mr-prop-info-item">
                       <span className="mr-prop-info-label">Registered From:</span>
-                      <span className="mr-prop-info-value">DEC-2021</span>
+                      <span className="mr-prop-info-value">{property.detail?.startingDate || "—"}</span>
                     </div>
                   </div>
                 </div>
-                <button className="mr-download-btn">
+                <button
+                  className="mr-download-btn"
+                  onClick={() =>
+                    downloadMaintenancePdf(transactions, {
+                      title: `Maintenance Statement — ${property.title}`,
+                      subtitle: property.address,
+                      filename: `maintenance-statement-${property.id}`,
+                    })
+                  }
+                >
                   <MdDownload size={14} />
                   Download Statement
                 </button>
@@ -541,26 +590,51 @@ export default function MaintenanceReportPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedTransactions.length === 0 ? (
+                    {transactions.length === 0 ? (
                       <tr>
                         <td colSpan={7} style={{ textAlign: "center", padding: "40px 12px", color: "#AAAAAA" }}>
                           No transactions found
                         </td>
                       </tr>
                     ) : (
-                      paginatedTransactions.map((trans, idx) => (
+                      transactions.map((trans, idx) => (
                         <tr key={idx}>
                           <td>{trans.invoice}</td>
                           <td>{trans.month}</td>
                           <td>{trans.description}</td>
-                          <td>{trans.workStatus}</td>
-                          <td>{trans.billStatus}</td>
+                          <td>
+                            {(() => {
+                              const s = statusBadge(trans.workStatus, "work");
+                              return (
+                                <span style={{ ...badgeStyle, backgroundColor: s.backgroundColor, color: s.color }}>
+                                  {s.label}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td>
+                            {(() => {
+                              const s = statusBadge(trans.billStatus, "bill");
+                              return (
+                                <span style={{ ...badgeStyle, backgroundColor: s.backgroundColor, color: s.color }}>
+                                  {s.label}
+                                </span>
+                              );
+                            })()}
+                          </td>
                           <td>{trans.billAmount.toLocaleString()}.00</td>
                           <td style={{ textAlign: "center" }}>
-                            <span className="mr-view-bill">
-                              <Image src="/PdfRen.png" alt="PDF" width={12} height={12} style={{ objectFit: "contain" }} />
-                              View Bill
-                            </span>
+                            {trans.receiptUrl ? (
+                              <a href={trans.receiptUrl} target="_blank" rel="noreferrer" className="mr-view-bill">
+                                <Image src="/PdfRen.png" alt="PDF" width={12} height={12} style={{ objectFit: "contain" }} />
+                                View Bill
+                              </a>
+                            ) : (
+                              <span className="mr-view-bill">
+                                <Image src="/PdfRen.png" alt="PDF" width={12} height={12} style={{ objectFit: "contain" }} />
+                                View Bill
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -571,12 +645,12 @@ export default function MaintenanceReportPage() {
 
               {/* ── Mobile Cards ── */}
               <div className="mr-table-mobile">
-                {paginatedTransactions.length === 0 ? (
+                {transactions.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "32px 0", color: "#AAAAAA", fontSize: "14px" }}>
                     No transactions found
                   </div>
                 ) : (
-                  paginatedTransactions.map((trans, idx) => (
+                  transactions.map((trans, idx) => (
                     <div key={idx} style={{
                       backgroundColor: "#F8F9FF",
                       borderRadius: "10px",
@@ -595,14 +669,14 @@ export default function MaintenanceReportPage() {
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                           <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Work Status</span>
-                          <span style={{ fontSize: "12px", fontWeight: 600, color: trans.workStatus === "Completed" ? "#4CAF50" : trans.workStatus === "Un-Complete" ? "#F44336" : "#FF9800" }}>
-                            {trans.workStatus}
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: statusBadge(trans.workStatus, "work").color }}>
+                            {statusBadge(trans.workStatus, "work").label}
                           </span>
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "center" }}>
                           <span style={{ fontSize: "9px", color: "#999", fontWeight: 600, textTransform: "uppercase" }}>Bill Status</span>
-                          <span style={{ fontSize: "12px", fontWeight: 600, color: trans.billStatus === "Paid" ? "#4CAF50" : "#F44336" }}>
-                            {trans.billStatus}
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: statusBadge(trans.billStatus, "bill").color }}>
+                            {statusBadge(trans.billStatus, "bill").label}
                           </span>
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "flex-end" }}>
@@ -622,37 +696,7 @@ export default function MaintenanceReportPage() {
             {/* ── Footer ── */}
             <div className="mr-footer">
               <div className="mr-footer-left">
-                Transaction Displayed: {paginatedTransactions.length}
-              </div>
-
-              <div className="mr-pagination">
-                <button
-                  className={`mr-pagination-btn ${currentPage === 1 ? "disabled" : ""}`}
-                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  disabled={currentPage === 1}
-                  title="Previous"
-                >
-                  <MdChevronLeft size={16} color={currentPage === 1 ? "#CCC" : "#FE7A42"} />
-                </button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                  <button
-                    key={pageNum}
-                    className={`mr-pagination-btn ${currentPage === pageNum ? "active" : ""}`}
-                    onClick={() => setCurrentPage(pageNum)}
-                  >
-                    {pageNum}
-                  </button>
-                ))}
-
-                <button
-                  className={`mr-pagination-btn ${currentPage === totalPages ? "disabled" : ""}`}
-                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                  disabled={currentPage === totalPages}
-                  title="Next"
-                >
-                  <MdChevronRight size={16} color={currentPage === totalPages ? "#CCC" : "#FE7A42"} />
-                </button>
+                Transaction Displayed: {transactions.length}
               </div>
             </div>
           </div>

@@ -104,6 +104,9 @@ CREATE TABLE IF NOT EXISTS "RentalTransaction" (
     "totalRent" INTEGER NOT NULL,
     "serviceCharges" INTEGER NOT NULL,
     "deposited" INTEGER NOT NULL,
+    "maintenance" INTEGER NOT NULL DEFAULT 0,
+    "utilityBills" INTEGER NOT NULL DEFAULT 0,
+    "misc" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "RentalTransaction_pkey" PRIMARY KEY ("id")
 );
@@ -174,14 +177,73 @@ CREATE TABLE IF NOT EXISTS "Issue" (
     CONSTRAINT "Issue_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "ValuationRequest" (
+    "id" SERIAL NOT NULL,
+    "propertyId" INTEGER,
+    "propertyTitle" TEXT,
+    "ownerId" TEXT,
+    "name" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "phone" TEXT,
+    "preferredDate" TEXT,
+    "message" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "valuationAmount" INTEGER,
+    "valuationNotes" TEXT,
+    "valuationPdfUrl" TEXT,
+    "respondedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ValuationRequest_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "Notification" (
+    "id" SERIAL NOT NULL,
+    "userId" TEXT NOT NULL,
+    "type" TEXT NOT NULL DEFAULT 'general',
+    "title" TEXT NOT NULL,
+    "message" TEXT NOT NULL,
+    "link" TEXT,
+    "read" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "Notification_pkey" PRIMARY KEY ("id")
+);
 
 -- CreateIndex
-CREATE UNIQUE INDEX "User_username_key" ON "User"("username");
+CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key" ON "User"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Nominee_userId_key" ON "Nominee"("userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "Nominee_userId_key" ON "Nominee"("userId");
+
+-- Performance Indexes
+CREATE INDEX IF NOT EXISTS "BankAccount_userId_idx" ON "BankAccount"("userId");
+CREATE INDEX IF NOT EXISTS "Property_ownerId_idx" ON "Property"("ownerId");
+CREATE INDEX IF NOT EXISTS "Property_category_idx" ON "Property"("category");
+CREATE INDEX IF NOT EXISTS "Property_status_idx" ON "Property"("status");
+CREATE INDEX IF NOT EXISTS "RentalTransaction_propertyId_idx" ON "RentalTransaction"("propertyId");
+CREATE INDEX IF NOT EXISTS "RentalTransaction_month_idx" ON "RentalTransaction"("month");
+CREATE INDEX IF NOT EXISTS "RentalTransaction_paymentStatus_idx" ON "RentalTransaction"("paymentStatus");
+CREATE INDEX IF NOT EXISTS "MaintenanceTransaction_propertyId_idx" ON "MaintenanceTransaction"("propertyId");
+CREATE INDEX IF NOT EXISTS "MaintenanceTransaction_workStatus_idx" ON "MaintenanceTransaction"("workStatus");
+CREATE INDEX IF NOT EXISTS "MaintenanceTransaction_billStatus_idx" ON "MaintenanceTransaction"("billStatus");
+CREATE INDEX IF NOT EXISTS "UtilityBill_propertyId_idx" ON "UtilityBill"("propertyId");
+CREATE INDEX IF NOT EXISTS "UtilityBill_status_idx" ON "UtilityBill"("status");
+CREATE INDEX IF NOT EXISTS "Agreement_propertyId_idx" ON "Agreement"("propertyId");
+CREATE INDEX IF NOT EXISTS "FinanceRecord_propertyId_idx" ON "FinanceRecord"("propertyId");
+CREATE INDEX IF NOT EXISTS "FinanceRecord_type_idx" ON "FinanceRecord"("type");
+CREATE INDEX IF NOT EXISTS "Issue_userId_idx" ON "Issue"("userId");
+CREATE INDEX IF NOT EXISTS "Issue_status_idx" ON "Issue"("status");
+CREATE INDEX IF NOT EXISTS "Notification_userId_read_idx" ON "Notification"("userId", "read");
+CREATE INDEX IF NOT EXISTS "Notification_createdAt_idx" ON "Notification"("createdAt");
+CREATE INDEX IF NOT EXISTS "ValuationRequest_ownerId_idx" ON "ValuationRequest"("ownerId");
+CREATE INDEX IF NOT EXISTS "ValuationRequest_status_idx" ON "ValuationRequest"("status");
+CREATE INDEX IF NOT EXISTS "ValuationRequest_propertyId_idx" ON "ValuationRequest"("propertyId");
 
 -- AddForeignKey
 ALTER TABLE "Nominee" ADD CONSTRAINT "Nominee_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

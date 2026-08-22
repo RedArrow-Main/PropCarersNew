@@ -56,6 +56,7 @@ async function handleUpdate(req: Request) {
   });
 
   // Nominee: null => remove, object => upsert
+  let nomineeChanged = false;
   if (body.nominee === null) {
     await prisma.nominee.deleteMany({ where: { userId: session.userId } });
   } else if (body.nominee) {
@@ -84,9 +85,11 @@ async function handleUpdate(req: Request) {
         address: n.address ?? null,
       },
     });
+    nomineeChanged = true;
   }
 
   // Bank accounts replace
+  let bankAdded = false;
   if (Array.isArray(body.bankAccounts)) {
     const accounts: BankInput[] = body.bankAccounts;
     await prisma.bankAccount.deleteMany({ where: { userId: session.userId } });
@@ -101,6 +104,44 @@ async function handleUpdate(req: Request) {
           status: a.status ?? 'Active',
         })),
       });
+      bankAdded = true;
+    }
+  }
+
+  // Notify admins on nominee / bank detail changes
+  if (nomineeChanged || bankAdded) {
+    const me = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    const admins = await prisma.user.findMany({
+      where: { role: 'ADMIN' },
+      select: { id: true },
+    });
+    const name = [me?.firstName, me?.lastName].filter(Boolean).join(' ') || me?.email || 'A user';
+    if (admins.length > 0) {
+      const notifs: { type: string; title: string; message: string; link: string }[] = [];
+      if (bankAdded) {
+        notifs.push({
+          type: 'bank_details',
+          title: 'Bank details updated',
+          message: `${name} has added or updated bank account details on their profile.`,
+          link: '/admin',
+        });
+      }
+      if (nomineeChanged) {
+        notifs.push({
+          type: 'nominee_details',
+          title: 'Nominee details updated',
+          message: `${name} has added or updated nominee details on their profile.`,
+          link: '/admin',
+        });
+      }
+      await prisma.notification.createMany({
+        data: admins.flatMap((a) =>
+          notifs.map((n) => ({ ...n, userId: a.id }))
+        ),
+      });
     }
   }
 
@@ -109,7 +150,11 @@ async function handleUpdate(req: Request) {
     include: { nominee: true, bankAccounts: true },
   });
   const { passwordHash, ...safe } = updated!;
-  return NextResponse.json({ user: safe });
+  return NextResponse.json({
+    user: safe,
+    nominee: updated!.nominee,
+    bankAccounts: updated!.bankAccounts,
+  });
 }
 
 export async function GET() {
@@ -127,7 +172,11 @@ export async function GET() {
   }
 
   const { passwordHash, ...safe } = user;
-  return NextResponse.json({ user: safe });
+  return NextResponse.json({
+    user: safe,
+    nominee: user.nominee,
+    bankAccounts: user.bankAccounts,
+  });
 }
 
 export const PUT = handleUpdate;

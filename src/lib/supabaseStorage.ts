@@ -7,6 +7,7 @@ const ALLOWED_MIME = [
   "image/png",
   "image/webp",
   "image/gif",
+  "application/pdf",
 ];
 
 let client: SupabaseClient | null = null;

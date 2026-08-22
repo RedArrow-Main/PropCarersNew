@@ -43,6 +43,7 @@ export async function POST(req: Request) {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role ?? undefined,
+        avatarUrl: user.avatarUrl ?? null,
       },
     });
     res.cookies.set(AUTH_COOKIE, token, {

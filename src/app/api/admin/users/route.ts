@@ -20,6 +20,8 @@ export async function GET() {
       role: true,
       createdAt: true,
       _count: { select: { properties: true } },
+      nominee: { select: { name: true, fatherName: true, relation: true, nationality: true, idCard: true, contact: true, email: true, address: true } },
+      bankAccounts: { select: { bank: true, branchCode: true, accountNumber: true, iban: true, status: true } },
     },
   });
 

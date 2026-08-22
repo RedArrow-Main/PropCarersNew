@@ -1,25 +1,53 @@
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface RentalTransaction {
+  id?: number;
   invoice: string;
   month: string;
   bankAccount: string;
   totalRent: number;
   serviceCharges: number;
   deposited: number;
+  maintenance?: number;
+  utilityBills?: number;
+  misc?: number;
+  tenantName?: string | null;
+  paymentStatus?: "PAID" | "UNPAID" | "PARTIAL" | string;
+  notes?: string | null;
+  receiptUrl?: string | null;
 }
 
 export interface MaintenanceTransaction {
+  id?: number;
   invoice: string;
   month: string;
   description: string;
   workStatus: "Completed" | "Un-Complete" | "In Progress";
   billStatus: "Paid" | "Un-Paid";
   billAmount: number;
+  receiptUrl?: string | null;
 }
 
 export type PropertyCategory = "Residential" | "Commercial" | "Apartment" | "Co-Space" | "Land" | "All Properties";
 export type RentalStatus = "RENTED" | "VACANT" | "MAINTENANCE";
+
+export const AMENITY_OPTIONS: string[] = [
+  "Parking",
+  "24/7 Security",
+  "CCTV",
+  "Elevator",
+  "WiFi",
+  "Furnished",
+  "Air Conditioning",
+  "Heating",
+  "Swimming Pool",
+  "Gym",
+  "Generator / Power Backup",
+  "Garden",
+  "Balcony",
+  "Pet Friendly",
+  "Servant Quarter",
+];
 
 export interface PropertyDetail {
   overview: string;
@@ -29,7 +57,12 @@ export interface PropertyDetail {
   baths: number;
   kitchens: number;
   floors: number;
+  livingRooms?: number;
+  parking?: number;
+  guestRooms?: number;
   surveillance: boolean;
+  maxGuests?: number;
+  amenities?: string[];
   status: RentalStatus;
   startingDate: string;
   tenant: string;
@@ -39,14 +72,21 @@ export interface PropertyDetail {
   monthlyData: number[]; // Jan–Jun revenue in thousands
 }
 
+export type ListingType = "RENT" | "SALE";
+
 export interface Property {
   id: number;
   title: string;
   address: string;
   monthlyRent: number;
+  value?: number;
   image?: string;
   images?: string[];
   category: PropertyCategory;
+  description?: string;
+  listingType?: ListingType;
+  latitude?: number;
+  longitude?: number;
   detail: PropertyDetail;
   ownerId?: string;
 }
@@ -129,10 +169,13 @@ export const maintenanceTransactions: Record<number, MaintenanceTransaction[]> =
 };
 
 export interface UtilityBillTransaction {
+  id?: number;
   date: string;
   billType: string;
-  billStatus: "Paid" | "Un-Paid";
+  billStatus: "Paid" | "Un-Paid" | string;
   billAmount: number;
+  amount?: number;
+  receiptUrl?: string | null;
 }
 
 // ── Utility Bill Transactions ───────────────────────────────────────────────────
@@ -176,7 +219,7 @@ export const utilityBillTransactions: Record<number, UtilityBillTransaction[]> =
 export const allProperties: Property[] = [
   {
     id: 1, title: "10 Marla Double Story", address: "House No D-12, Street # 3, D Markaz, Gulberg Residencia, Islamabad",
-    monthlyRent: 86000, image: "https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=200&q=80", category: "Residential",
+    monthlyRent: 86000, value: 45000000, image: "https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=200&q=80", category: "Residential",
     detail: {
       overview: "Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since the 1500s, when an unknown printer took a galley of type and scrambled it to make a type specimen book. It has survived not only five centuries.",
       builtYear: 2018, area: "10 Marla", bedrooms: 5, baths: 4, kitchens: 2, floors: 2, surveillance: true,
@@ -191,7 +234,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 2, title: "10 Marla Double Story", address: "House No D-12, Street # 3, D Markaz, Gulberg Residencia, Islamabad",
-    monthlyRent: 95000, image: "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=200&q=80", category: "Residential",
+    monthlyRent: 95000, value: 50000000, image: "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=200&q=80", category: "Residential",
     detail: {
       overview: "A beautifully maintained double story house in a prime location with modern amenities and spacious rooms. Perfect for families looking for comfort and convenience in Islamabad.",
       builtYear: 2020, area: "10 Marla", bedrooms: 4, baths: 3, kitchens: 1, floors: 2, surveillance: true,
@@ -205,7 +248,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 3, title: "10 Marla Double Story", address: "House No D-12, Street # 3, D Markaz, Gulberg Residencia, Islamabad",
-    monthlyRent: 98000, image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&q=80", category: "Residential",
+    monthlyRent: 98000, value: 52000000, image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&q=80", category: "Residential",
     detail: {
       overview: "Elegant property with top-notch finishing, surrounded by green landscapes. The house features premium fixtures, a spacious backyard, and a modern kitchen layout.",
       builtYear: 2019, area: "10 Marla", bedrooms: 5, baths: 5, kitchens: 2, floors: 2, surveillance: false,
@@ -219,7 +262,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 4, title: "10 Marla Double Story", address: "House No D-12, Street # 3, D Markaz, Gulberg Residencia, Islamabad",
-    monthlyRent: 99000, image: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=200&q=80", category: "Residential",
+    monthlyRent: 99000, value: 55000000, image: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=200&q=80", category: "Residential",
     detail: {
       overview: "Spacious family home with excellent ventilation and natural lighting. Features a beautiful garden, covered parking for two vehicles, and a serene neighborhood.",
       builtYear: 2021, area: "10 Marla", bedrooms: 6, baths: 4, kitchens: 2, floors: 3, surveillance: true,
@@ -232,7 +275,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 5, title: "Commercial Plaza", address: "Blue Area, Islamabad",
-    monthlyRent: 250000, image: "https://images.unsplash.com/photo-1486325212027-8081e485255e?w=200&q=80", category: "Commercial",
+    monthlyRent: 250000, value: 300000000, image: "https://images.unsplash.com/photo-1486325212027-8081e485255e?w=200&q=80", category: "Commercial",
     detail: {
       overview: "Prime commercial plaza in the heart of Blue Area, Islamabad. Ground floor retail units with basement parking, high foot traffic, and excellent visibility from the main road.",
       builtYear: 2015, area: "4500 sq ft", bedrooms: 0, baths: 4, kitchens: 1, floors: 5, surveillance: true,
@@ -246,7 +289,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 6, title: "Office Space", address: "G-8 Markaz, Islamabad",
-    monthlyRent: 120000, image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=200&q=80", category: "Commercial",
+    monthlyRent: 120000, value: 150000000, image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=200&q=80", category: "Commercial",
     detail: {
       overview: "Modern open-plan office space with partitioned cabins, a dedicated server room, and a large conference hall. Ideal for medium-sized companies seeking a professional address.",
       builtYear: 2017, area: "2200 sq ft", bedrooms: 0, baths: 3, kitchens: 1, floors: 1, surveillance: true,
@@ -259,7 +302,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 7, title: "2 Bedroom Apartment", address: "Bahria Town, Phase 4, Rawalpindi",
-    monthlyRent: 45000, image: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=200&q=80", category: "Apartment",
+    monthlyRent: 45000, value: 12000000, image: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=200&q=80", category: "Apartment",
     detail: {
       overview: "Cozy 2-bedroom apartment in the heart of Bahria Town. Gated community with 24/7 security, gym access, and a rooftop garden for residents.",
       builtYear: 2022, area: "1200 sq ft", bedrooms: 2, baths: 2, kitchens: 1, floors: 1, surveillance: true,
@@ -273,7 +316,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 8, title: "Studio Apartment", address: "G-11 Markaz, Islamabad",
-    monthlyRent: 35000, image: "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=200&q=80", category: "Apartment",
+    monthlyRent: 35000, value: 9000000, image: "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=200&q=80", category: "Apartment",
     detail: {
       overview: "Compact and fully furnished studio apartment perfect for young professionals. Close to shopping centres, restaurants and public transport hubs.",
       builtYear: 2023, area: "650 sq ft", bedrooms: 1, baths: 1, kitchens: 1, floors: 1, surveillance: false,
@@ -286,7 +329,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 9, title: "Co-Working Space", address: "I-8 Markaz, Islamabad",
-    monthlyRent: 25000, image: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=200&q=80", category: "Co-Space",
+    monthlyRent: 25000, value: 8000000, image: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=200&q=80", category: "Co-Space",
     detail: {
       overview: "Dynamic co-working space with dedicated desks, private booths, and collaborative zones. Lightning-fast internet, unlimited coffee, and a vibrant startup community.",
       builtYear: 2021, area: "1800 sq ft", bedrooms: 0, baths: 2, kitchens: 1, floors: 1, surveillance: true,
@@ -299,7 +342,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 10, title: "1 Kanal Plot", address: "DHA Phase 2, Islamabad",
-    monthlyRent: 200000, image: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=200&q=80", category: "Land",
+    monthlyRent: 200000, value: 120000000, image: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=200&q=80", category: "Land",
     detail: {
       overview: "Highly sought-after 1 Kanal residential plot in DHA Phase 2. Corner plot with three road access points. Ideal for constructing a luxury villa or investment.",
       builtYear: 0, area: "1 Kanal", bedrooms: 0, baths: 0, kitchens: 0, floors: 0, surveillance: false,
@@ -312,7 +355,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 11, title: "5 Marla Plot", address: "Bahria Town, Lahore",
-    monthlyRent: 80000, image: "https://images.unsplash.com/photo-1464082354059-27db6ce50048?w=200&q=80", category: "Land",
+    monthlyRent: 80000, value: 50000000, image: "https://images.unsplash.com/photo-1464082354059-27db6ce50048?w=200&q=80", category: "Land",
     detail: {
       overview: "Prime 5 Marla plot in Bahria Town Lahore with all utilities available. Perfectly levelled land in a well-developed sector with parks and commercial areas nearby.",
       builtYear: 0, area: "5 Marla", bedrooms: 0, baths: 0, kitchens: 0, floors: 0, surveillance: false,
@@ -325,7 +368,7 @@ export const allProperties: Property[] = [
   },
   {
     id: 12, title: "Penthouse Apartment", address: "E-11, Islamabad",
-    monthlyRent: 180000, image: "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=200&q=80", category: "Apartment",
+    monthlyRent: 180000, value: 90000000, image: "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=200&q=80", category: "Apartment",
     detail: {
       overview: "Stunning penthouse with panoramic views of the Margalla Hills. Features a private rooftop terrace, jacuzzi, and premium imported finishes throughout.",
       builtYear: 2022, area: "4000 sq ft", bedrooms: 5, baths: 6, kitchens: 2, floors: 2, surveillance: true,

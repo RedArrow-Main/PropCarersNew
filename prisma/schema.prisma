@@ -74,6 +74,8 @@ model BankAccount {
   accountNumber String?
   iban          String?
   status        String  @default("Active")
+
+  @@index([userId])
 }
 
 model Property {
@@ -81,43 +83,90 @@ model Property {
   title       String
   address     String
   monthlyRent Int                @default(0)
+  value       Int                @default(0)
   image       String?
-  images      String[]  @default([])
+  images      String[]           @default([])
   category    String
-  status      RentalStatus      @default(VACANT)
+  description String?
+  listingType String             @default("RENT")
+  latitude    Float?
+  longitude   Float?
+  status      RentalStatus       @default(VACANT)
   ownerId     String?
   owner       User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   detail      Json?
-  createdAt   DateTime          @default(now())
+  createdAt   DateTime           @default(now())
   rentalTransactions        RentalTransaction[]
   maintenanceTransactions  MaintenanceTransaction[]
   utilityBills             UtilityBill[]
   agreements              Agreement[]
   financeRecords          FinanceRecord[]
+
+  @@index([ownerId])
+  @@index([category])
+  @@index([status])
+}
+
+model ValuationRequest {
+  id              Int       @id @default(autoincrement())
+  propertyId      Int?
+  propertyTitle   String?
+  ownerId         String?
+  name            String
+  email           String
+  phone           String?
+  preferredDate   String?
+  message         String?
+  status          String    @default("PENDING")
+  valuationAmount Int?
+  valuationNotes  String?
+  valuationPdfUrl String?
+  respondedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([propertyId])
 }
 
 model RentalTransaction {
-  id            Int       @id @default(autoincrement())
-  propertyId    Int
-  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  invoice       String
-  month         String
-  bankAccount   String?
-  totalRent     Int
+  id             Int       @id @default(autoincrement())
+  propertyId     Int
+  property       Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  invoice        String
+  month          String
+  bankAccount    String?
+  totalRent      Int
   serviceCharges Int
-  deposited     Int
+  deposited      Int
+  maintenance    Int       @default(0)
+  utilityBills   Int       @default(0)
+  misc           Int       @default(0)
+  tenantName     String?
+  paymentStatus  String    @default("UNPAID")
+  notes          String?
+  receiptUrl     String?
+
+  @@index([propertyId])
+  @@index([month])
+  @@index([paymentStatus])
 }
 
 model MaintenanceTransaction {
-  id           Int        @id @default(autoincrement())
-  propertyId   Int
-  property     Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  invoice      String
-  month        String
-  description  String?
-  workStatus   WorkStatus @default(InProgress)
-  billStatus   BillStatus @default(UnPaid)
-  billAmount   Int        @default(0)
+  id          Int        @id @default(autoincrement())
+  propertyId  Int
+  property    Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  invoice     String
+  month       String
+  description String?
+  workStatus  WorkStatus @default(InProgress)
+  billStatus  BillStatus @default(UnPaid)
+  billAmount  Int        @default(0)
+  receiptUrl  String?
+
+  @@index([propertyId])
+  @@index([workStatus])
+  @@index([billStatus])
 }
 
 model UtilityBill {
@@ -129,29 +178,38 @@ model UtilityBill {
   type       String?
   amount     Int        @default(0)
   status     BillStatus @default(UnPaid)
+  receiptUrl String?
+
+  @@index([propertyId])
+  @@index([status])
 }
 
 model Agreement {
-  id         Int      @id @default(autoincrement())
-  propertyId Int
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  partyName  String?
-  type       String?
-  startDate  String?
-  endDate    String?
-  status     String?
-  rent       Int?
+  id          Int      @id @default(autoincrement())
+  propertyId  Int
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  partyName   String?
+  type        String?
+  startDate   String?
+  endDate     String?
+  status      String?
+  rent        Int?
   documentUrl String?
+
+  @@index([propertyId])
 }
 
 model FinanceRecord {
-  id         Int      @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   propertyId Int?
   property   Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
-  type       String // "income" | "expense"
+  type       String
   category   String
   amount     Int
   date       String
+
+  @@index([propertyId])
+  @@index([type])
 }
 
 model Issue {
@@ -162,4 +220,21 @@ model Issue {
   description String?
   status      String   @default("Open")
   createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  type      String   @default("general")
+  title     String
+  message   String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@index([createdAt])
 }

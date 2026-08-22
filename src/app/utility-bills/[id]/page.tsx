@@ -3,14 +3,45 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
-import { MdNotifications, MdDownload, MdChevronLeft, MdChevronRight } from "react-icons/md";
+import { MdNotifications, MdDownload } from "react-icons/md";
 import { BiLogOut } from "react-icons/bi";
 import Image from "next/image";
 import Link from "next/link";
 import { usePropertiesData } from '@/lib/useProperties';
+import { downloadUtilityPdf } from '@/lib/rentalPdf';
 
-const ITEMS_PER_PAGE = 6;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_MAP: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const YEARS = [2022, 2023, 2024, 2025, 2026];
+
+function normMonth(value?: string): string {
+  if (!value) return "";
+  const v = String(value).trim();
+  const m = v.match(/^(\d{4})[-/](\d{1,2})$/);
+  if (m) return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}`;
+  const parts = v.split(/[-/]/);
+  if (parts.length === 3 && /^\d{4}$/.test(parts[2])) {
+    const mi = Number(parts[1]);
+    if (mi >= 1 && mi <= 12) return `${parts[2]}-${String(mi).padStart(2, "0")}`;
+  }
+  if (parts.length === 2) {
+    const mm = MONTH_MAP[parts[0].toLowerCase()];
+    if (mm && /^\d{4}$/.test(parts[1])) return `${parts[1]}-${String(mm).padStart(2, "0")}`;
+  }
+  const d = new Date(v);
+  if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return "";
+}
+
+function statusBadge(value: string | undefined) {
+  const v = (value || "").toLowerCase();
+  return v === "paid"
+    ? { backgroundColor: "#E6F4EA", color: "#1E7A34", label: "Paid" }
+    : { backgroundColor: "#FDECEA", color: "#C0392B", label: "Un-Paid" };
+}
 
 export default function UtilityBillDetailPage() {
   const params = useParams();
@@ -19,9 +50,8 @@ export default function UtilityBillDetailPage() {
   const property = allProperties.find(p => p.id === propertyId);
   const transactions = utilityBillTransactions[propertyId] || [];
 
-  const [currentPage, setCurrentPage] = useState(1);
   const [fromMonth, setFromMonth] = useState("Jan-2022");
-  const [toMonth, setToMonth] = useState("May-2023");
+  const [toMonth, setToMonth] = useState("Dec-2026");
   const [filterType, setFilterType] = useState("All");
   const [filterStatus, setFilterStatus] = useState("All");
 
@@ -33,17 +63,25 @@ export default function UtilityBillDetailPage() {
     );
   }
 
-  const filtered = transactions.filter(t => {
-    if (filterType !== "All" && t.billType !== filterType) return false;
-    if (filterStatus !== "All" && t.billStatus !== filterStatus) return false;
-    return true;
-  });
-
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
-  const paginatedTransactions = filtered.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+  const fromKey = normMonth(fromMonth);
+  const toKey = normMonth(toMonth);
+  const filtered = transactions
+    .filter(t => {
+      if (filterType !== "All" && t.billType !== filterType) return false;
+      if (filterStatus !== "All" && t.billStatus !== filterStatus) return false;
+      const k = normMonth(t.date);
+      if (fromKey && k && k < fromKey) return false;
+      if (toKey && k && k > toKey) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const ka = normMonth(a.date);
+      const kb = normMonth(b.date);
+      if (ka && kb) return ka < kb ? -1 : ka > kb ? 1 : 0;
+      if (ka) return 1;
+      if (kb) return -1;
+      return 0;
+    });
 
   const propertyIdDisplay = `#DM${String(property.id).padStart(5, "0")}`;
   const billTypes = ["All", ...Array.from(new Set(transactions.map(t => t.billType)))];
@@ -480,7 +518,7 @@ export default function UtilityBillDetailPage() {
                   <span className="ub-view-trans-label">View Transactions of</span>
                   <div className="ub-prop-pill">
                     <Image src="/line.png" alt="property icon" width={14} height={14} />
-                    Flat # 12, City Trade Center
+                    {property.title}
                   </div>
                 </div>
 
@@ -488,31 +526,35 @@ export default function UtilityBillDetailPage() {
                   <span className="ub-months-label">Select Months</span>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                     <span style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "8px", fontWeight: 500, color: "#797979" }}>From</span>
-                    <select
-                      className="ub-month-dropdown"
-                      value={fromMonth}
-                      onChange={(e) => setFromMonth(e.target.value)}
-                    >
-                      {MONTHS.map((month, idx) => (
-                        <option key={`from-${idx}`} value={`${month}-2022`}>
-                          {month}-2022
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <span style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "8px", fontWeight: 500, color: "#797979" }}>To</span>
-                    <select
-                      className="ub-month-dropdown"
-                      value={toMonth}
-                      onChange={(e) => setToMonth(e.target.value)}
-                    >
-                      {MONTHS.map((month, idx) => (
-                        <option key={`to-${idx}`} value={`${month}-2023`}>
-                          {month}-2023
-                        </option>
-                      ))}
-                    </select>
+                      <select
+                        className="ub-month-dropdown"
+                        value={fromMonth}
+                        onChange={(e) => setFromMonth(e.target.value)}
+                      >
+                        {YEARS.flatMap((year) =>
+                          MONTHS.map((month) => (
+                            <option key={`from-${year}-${month}`} value={`${month}-${year}`}>
+                              {month}-{year}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span style={{ fontFamily: "'Montserrat', sans-serif", fontSize: "8px", fontWeight: 500, color: "#797979" }}>To</span>
+                      <select
+                        className="ub-month-dropdown"
+                        value={toMonth}
+                        onChange={(e) => setToMonth(e.target.value)}
+                      >
+                        {YEARS.flatMap((year) =>
+                          MONTHS.map((month) => (
+                            <option key={`to-${year}-${month}`} value={`${month}-${year}`}>
+                              {month}-{year}
+                            </option>
+                          ))
+                        )}
+                      </select>
                   </div>
                 </div>
               </div>
@@ -522,7 +564,7 @@ export default function UtilityBillDetailPage() {
                 <div className="ub-heading">
                   <div className="ub-heading-title">
                     <span className="ub-heading-util">Utility Bills:</span>
-                    <span className="ub-heading-address">Flat # 12, 3rd Floor, CTC</span>
+                    <span className="ub-heading-address">{property.title}</span>
                   </div>
                   <div className="ub-property-info" style={{ borderBottom: "none", margin: 0, padding: "8px 0" }}>
                     <div className="ub-prop-info-item">
@@ -531,15 +573,24 @@ export default function UtilityBillDetailPage() {
                     </div>
                     <div className="ub-prop-info-item">
                       <span style={{ fontWeight: 400 }}>Location:</span>
-                      <span>New City Phase II, Wahcantt</span>
+                      <span>{property.address}</span>
                     </div>
                     <div className="ub-prop-info-item">
                       <span style={{ fontWeight: 400 }}>Registered From:</span>
-                      <span>DEC-2021</span>
+                      <span>{property.detail?.startingDate || "—"}</span>
                     </div>
                   </div>
                 </div>
-                <button className="ub-download-btn">
+                <button
+                  className="ub-download-btn"
+                  onClick={() =>
+                    downloadUtilityPdf(filtered, {
+                      title: `Utility Bill Summary — ${property.title}`,
+                      subtitle: property.address,
+                      filename: `utility-bill-summary-${property.id}`,
+                    })
+                  }
+                >
                   <MdDownload size={14} />
                   Download Bill Summary
                 </button>
@@ -551,7 +602,7 @@ export default function UtilityBillDetailPage() {
                 <select
                   className="ub-filter-dropdown"
                   value={filterType}
-                  onChange={(e) => { setFilterType(e.target.value); setCurrentPage(1); }}
+                  onChange={(e) => { setFilterType(e.target.value); }}
                 >
                   {billTypes.map(type => (
                     <option key={type} value={type}>{type === "All" ? "Type" : type}</option>
@@ -560,7 +611,7 @@ export default function UtilityBillDetailPage() {
                 <select
                   className="ub-filter-dropdown"
                   value={filterStatus}
-                  onChange={(e) => { setFilterStatus(e.target.value); setCurrentPage(1); }}
+                  onChange={(e) => { setFilterStatus(e.target.value); }}
                 >
                   {billStatuses.map(status => (
                     <option key={status} value={status}>{status === "All" ? "Status" : status}</option>
@@ -582,30 +633,60 @@ export default function UtilityBillDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedTransactions.length === 0 ? (
+                    {filtered.length === 0 ? (
                       <tr>
                         <td colSpan={6} style={{ textAlign: "center", padding: "40px 12px", color: "#AAAAAA" }}>
                           No transactions found
                         </td>
                       </tr>
                     ) : (
-                      paginatedTransactions.map((trans, idx) => (
-                        <tr key={idx}>
-                          <td>{trans.date}</td>
-                          <td>{trans.billType}</td>
-                          <td>
-                            <span className="ub-view-bill-link">View Bill</span>
-                          </td>
-                          <td>{trans.billStatus}</td>
-                          <td>{trans.billAmount.toLocaleString()}.00</td>
-                          <td style={{ textAlign: "center" }}>
-                            <span className="ub-view-receipt">
-                              <Image src="/PdfRen.png" alt="PDF" width={10} height={10} style={{ objectFit: "contain" }} />
-                              View Receipt
-                            </span>
-                          </td>
-                        </tr>
-                      ))
+                      filtered.map((trans, idx) => {
+                        const sb = statusBadge(trans.billStatus);
+                        return (
+                          <tr key={idx}>
+                            <td>{trans.date}</td>
+                            <td>{trans.billType}</td>
+                            <td>
+                              {trans.receiptUrl ? (
+                                <a href={trans.receiptUrl} target="_blank" rel="noreferrer" className="ub-view-bill-link">
+                                  View Bill
+                                </a>
+                              ) : (
+                                <span className="ub-view-bill-link">View Bill</span>
+                              )}
+                            </td>
+                            <td>
+                              <span
+                                style={{
+                                  backgroundColor: sb.backgroundColor,
+                                  color: sb.color,
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  padding: "3px 9px",
+                                  borderRadius: 999,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {sb.label}
+                              </span>
+                            </td>
+                            <td>{trans.billAmount.toLocaleString()}.00</td>
+                            <td style={{ textAlign: "center" }}>
+                              {trans.receiptUrl ? (
+                                <a href={trans.receiptUrl} target="_blank" rel="noreferrer" className="ub-view-receipt">
+                                  <Image src="/PdfRen.png" alt="PDF" width={10} height={10} style={{ objectFit: "contain" }} />
+                                  View Receipt
+                                </a>
+                              ) : (
+                                <span className="ub-view-receipt">
+                                  <Image src="/PdfRen.png" alt="PDF" width={10} height={10} style={{ objectFit: "contain" }} />
+                                  View Receipt
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -613,12 +694,12 @@ export default function UtilityBillDetailPage() {
 
               {/* ── Mobile Cards ── */}
               <div className="ub-table-mobile">
-                {paginatedTransactions.length === 0 ? (
+                {filtered.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "32px 0", color: "#AAAAAA", fontSize: "14px" }}>
                     No transactions found
                   </div>
                 ) : (
-                  paginatedTransactions.map((trans, idx) => (
+                  filtered.map((trans, idx) => (
                     <div key={idx} style={{
                       backgroundColor: "#F8F9FF",
                       borderRadius: "10px",
@@ -633,7 +714,13 @@ export default function UtilityBillDetailPage() {
                         <span style={{ fontSize: "11px", color: "#848484" }}>{trans.date}</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span className="ub-view-bill-link">View Bill</span>
+                        {trans.receiptUrl ? (
+                          <a href={trans.receiptUrl} target="_blank" rel="noreferrer" className="ub-view-bill-link">
+                            View Bill
+                          </a>
+                        ) : (
+                          <span className="ub-view-bill-link">View Bill</span>
+                        )}
                       </div>
                       <div style={{ height: "1px", backgroundColor: "#E0E0E0" }} />
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -658,41 +745,11 @@ export default function UtilityBillDetailPage() {
             </div>
 
             {/* ── Footer ── */}
-            <div className="ub-footer">
-              <div className="ub-footer-left">
-                Transaction Displayed: {paginatedTransactions.length}
+              <div className="ub-footer">
+                <div className="ub-footer-left">
+                  Transaction Displayed: {filtered.length}
+                </div>
               </div>
-
-              <div className="ub-pagination">
-                <button
-                  className={`ub-pagination-btn ${currentPage === 1 ? "disabled" : ""}`}
-                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  disabled={currentPage === 1}
-                  title="Previous"
-                >
-                  <MdChevronLeft size={16} color={currentPage === 1 ? "#CCC" : "#FE7A42"} />
-                </button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                  <button
-                    key={pageNum}
-                    className={`ub-pagination-btn ${currentPage === pageNum ? "active" : ""}`}
-                    onClick={() => setCurrentPage(pageNum)}
-                  >
-                    {pageNum}
-                  </button>
-                ))}
-
-                <button
-                  className={`ub-pagination-btn ${currentPage === totalPages ? "disabled" : ""}`}
-                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                  disabled={currentPage === totalPages}
-                  title="Next"
-                >
-                  <MdChevronRight size={16} color={currentPage === totalPages ? "#CCC" : "#FE7A42"} />
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </div>
